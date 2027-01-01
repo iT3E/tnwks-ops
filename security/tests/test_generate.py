@@ -363,7 +363,7 @@ def test_a_sample_of_each_alert_has_its_whole_text_in_the_rule_tests(registry):
         "summary": "A security source is late for aws-prod",
         "description": ("The newest result of prowler for aws-prod is older than its limit, or the source "
                         "serves no time. The board shows no evidence for it."),
-        "dashboard_url": "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster=site",
+        "dashboard_url": "https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster=site",
         "runbook_url": "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#securityresultlate"}
     accepted = generate.alert_sample(generate.accepted_rule(), system="aws-prod")
     assert accepted["exp_labels"] == {"severity": "warning", "system": "aws-prod"}

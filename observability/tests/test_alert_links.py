@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Prometheus raised it. The Telegram template appends the incident's time range.
 # An alert whose panels sit on a later tab opens that tab: Grafana 13 keeps the
 # open tab in `dtab`, the tab title as slugifyForUrl makes it.
-URL = re.compile(r"https://grafana\.\$\{INTERNAL_DOMAIN\}/d/([a-z0-9-]+)\?var-cluster="
+URL = re.compile(r"https://grafana\.\$\{SECRET_DOMAIN\}/d/([a-z0-9-]+)\?var-cluster="
                  r"\{\{ \$(?:labels\.k8s_cluster|externalLabels\.cluster) \}\}(?:&dtab=([a-z0-9-]+))?")
 
 

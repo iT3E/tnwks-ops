@@ -270,7 +270,7 @@ def test_dashboard_logout_uses_the_registered_cognito_callback():
     logout = urlsplit(url)
     assert (logout.scheme, logout.netloc, logout.path) == ("https", "auth.${SECRET_DOMAIN}", "/logout")
     assert parse_qs(logout.query) == {
-        "client_id": ["${OAUTH2_PROXY_CLIENT_ID}"], "logout_uri": ["https://oauth2.${INTERNAL_DOMAIN}/oauth2/sign_out"],
+        "client_id": ["${OAUTH2_PROXY_CLIENT_ID}"], "logout_uri": ["https://oauth2.${SECRET_DOMAIN}/oauth2/sign_out"],
     }
 
 

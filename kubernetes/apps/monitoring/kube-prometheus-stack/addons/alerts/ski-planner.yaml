@@ -34,7 +34,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/ski-planner.md#the-alerts"
             summary: "The ski planner has no complete new results: a run is 3 hours late, or Open-Meteo gave no forecasts."
             description: "The collector stored no complete run for 9 hours, or the counters of the database ski-planner-pg are gone for 15 minutes. It also fires when Open-Meteo gives no forecasts, although the runs are stored: then the log says 'stored' and names the sources that failed. Check the pod and the log of deploy/ski-planner-collector in the namespace ski-planner."
@@ -48,7 +48,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/ski-planner.md#the-alerts"
             summary: "The ski planner had no complete run for 24 hours."
             description: "The page gives no call when its newest results are more than 24 hours old. A run that failed at its migration, or a run with no forecasts, can still have stored the page. Check the pod and the log of deploy/ski-planner-collector in the namespace ski-planner."
@@ -71,7 +71,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/ski-planner.md#the-alerts"
             summary: "The database work of the ski planner fails again and again."
             description: "Either a run of the collector can not store its results and tries again, or statements of the page fail. Four releases in 90 minutes look the same. Look for 'storage stopped' in the log of deploy/ski-planner-collector, and then read the log of deploy/ski-planner, both in the namespace ski-planner."

@@ -1,0 +1,7 @@
+kind: Changed
+body: >-
+  Each config that called the internal host of an app with a name under the apex
+  uses that name now: the links of the alerts, the addresses that Grafana,
+  Immich and Home Assistant give out, and the sign-out and sign-in addresses.
+  The internal hosts stay.
+time: 2027-01-01T01:30:00.000000000Z
