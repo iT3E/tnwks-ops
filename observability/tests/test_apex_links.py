@@ -29,4 +29,5 @@ def test_the_grafana_link_of_a_message_has_a_record():
     """telegram.tmpl makes it from the external URL of Alertmanager."""
     template = (ALERTMANAGER / "config/telegram.tmpl").read_text()
     (host,) = re.findall(r'"\^https://alertmanager\\\\\." "https://([a-z.]+)\." \$\.ExternalURL', template)
-    assert host == "grafana.internal" or (host == "grafana" and "grafana" in apex_apps())
+    assert host == "grafana"
+    assert host in apex_apps()

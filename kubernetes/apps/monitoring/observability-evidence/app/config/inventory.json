@@ -586,17 +586,25 @@
     },
     {
       "name": "changedetection",
-      "host": "changedetection.internal.tnwks.us",
+      "host": "changedetection.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "firefly",
-      "host": "firefly.internal.tnwks.us",
+      "host": "firefly.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
+      "name": "frigate",
+      "host": "frigate.tnwks.us",
+      "vip": "10.10.95.13",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "grafana",
-      "host": "grafana.internal.tnwks.us",
+      "host": "grafana.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
@@ -619,7 +627,7 @@
     },
     {
       "name": "immich",
-      "host": "immich.internal.tnwks.us",
+      "host": "immich.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
@@ -708,20 +716,28 @@
     },
     {
       "name": "transcriber",
-      "host": "transcriber.internal.tnwks.us",
+      "host": "transcriber.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "unifi",
-      "host": "unifi.internal.tnwks.us",
+      "host": "unifi.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "wazuh",
-      "host": "wazuh.internal.tnwks.us",
+      "host": "wazuh.tnwks.us",
       "vip": "10.10.95.200",
       "clusters": [
         "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "zwave",
+      "host": "zwave.tnwks.us",
+      "vip": "10.10.95.14",
+      "clusters": [
+        "homelab-wsl"
       ]
     }
   ],
