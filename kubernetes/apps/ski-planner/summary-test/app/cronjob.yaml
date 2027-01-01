@@ -2,18 +2,18 @@
 # One run that measures three local models and Claude Sonnet for the summary of
 # the ski planner (docs/apps/ski-planner.md, "The test of the models"). Sonnet is
 # in it only while the app has one user (scripts/run.py). It reads and
-# writes nothing of the app. It is suspended, so its schedule never
-# starts it. One run starts in one of two ways (the docs have both): a person
-# makes one Job from it, or one pull request sets suspend to false, schedule to a
-# minute of that day and RUN_DAY to the same day. It is a CronJob because the
-# Flux account of this app may apply no Job.
+# writes nothing of the app. It runs one time, on 1 January 2027 at
+# 10:07 UTC. After the run it goes back to suspended, with an empty RUN_DAY. Until
+# then nobody makes a Job from it by hand. The docs have both ways to start one
+# run. It is a CronJob because the Flux account of this app may apply no Job.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: ski-planner-summary-test
 spec:
-  suspend: true
-  schedule: "0 0 1 1 *"
+  suspend: false
+  # No timeZone: the cluster reads it in UTC.
+  schedule: "7 10 1 1 *"
   concurrencyPolicy: Forbid
   # A start that is missed by more than 10 minutes does not happen later.
   startingDeadlineSeconds: 600
@@ -46,7 +46,7 @@ spec:
                 # A schedule has no year, so this stops it a year later. Empty: any
                 # day, for a Job that a person makes.
                 - name: RUN_DAY
-                  value: ""
+                  value: "2027-01-01"
                 - name: SUMMARY_MODEL_URL
                   value: ${LITELLM_URL}
                 # A cold model loads first. The test itself still wants 30 seconds
