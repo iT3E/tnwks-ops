@@ -331,13 +331,12 @@ UNPROBED = {"lab-agents", "ski", "ski-dev"}
 # after the apply of its router record, so a probe never asks for a name that
 # the router does not hold yet. Its internal record stays for clients. An entry
 # with no Ingress (the services that are not HTTP) never joins. An app on a VIP
-# of its own (wsl_app_ingress_vips) has no probe before it joins. A name on the
-# address of the Windows host of homelab-wsl (alertmanager, prometheus, pyrra)
-# is on no VIP, so it does not join.
-APEX_PROBES: set[str] = {"blackbox-exporter", "changedetection", "firefly", "frigate", "grafana", "grafana-embed",
-                         "hajimari", "immich", "immichframe", "kitchen-screensaver", "mealie-embed", "oauth2",
-                         "obsidian-couchdb", "prowlarr", "qbittorrent", "radarr", "sonarr", "transcriber", "unifi",
-                         "wazuh", "zwave"}
+# of its own (wsl_app_ingress_vips) has no probe before it joins.
+APEX_PROBES: set[str] = {"agents", "agents-sandbox", "alertmanager", "blackbox-exporter", "changedetection",
+                         "firefly", "frigate", "grafana", "grafana-embed", "hajimari", "hass", "immich",
+                         "immichframe", "jellyfin", "kitchen-screensaver", "mealie-embed", "oauth2",
+                         "obsidian-couchdb", "prometheus", "prowlarr", "pyrra", "qbittorrent", "radarr", "sonarr",
+                         "transcriber", "unifi", "wazuh", "zwave"}
 
 
 def shared_vips():
@@ -368,6 +367,12 @@ def shared_vips():
     own = re.search(r"^  wsl_app_ingress_vips = \{\n(.*?)^  \}", text, re.MULTILINE | re.DOTALL)[1]
     names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl"]}
               for app, address in re.findall(r'^\s*([a-z0-9-]+)\s*= "([0-9.]+)"', own, re.MULTILINE)
+              if app in APEX_PROBES]
+    # A name whose record holds the address of the Windows host of homelab-wsl is
+    # on no VIP. homelab-wsl-02 alone probes it, from the LAN like any client, as
+    # the job lan-bridge-probe does (docs/wsl/lan-exposure.md).
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl-02"]}
+              for app, address in re.findall(r'^ {4}([a-z0-9-]+)\s*= \{ address = "([0-9.]+)"', text, re.MULTILINE)
               if app in APEX_PROBES]
     return list(vips.values()), sorted(names, key=lambda n: n["name"])
 

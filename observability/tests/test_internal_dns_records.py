@@ -184,13 +184,37 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
     client of that site, which reaches the ingress of its own site
     (docs/wsl/multi-site.md). So a name is probed at the sites whose apps
     have an internal Ingress of that host (INGRESS_CLUSTERS in
-    observability/inventory.py), or the other site answers 404."""
+    observability/inventory.py), or the other site answers 404. A name on the
+    address of the Windows host of homelab-wsl is on no VIP: homelab-wsl-02
+    probes it, and the ingress of homelab-wsl answers."""
     hosts = {cluster: internal_hosts(site) - switched_off_hosts(site) for cluster, site in SITES.items()}
     names = json.loads(INVENTORY.read_text())["ingress"]
-    assert "agents.internal.tnwks.us" in {name["host"] for name in names}
+    assert "infra-agents.internal.tnwks.us" in {name["host"] for name in names}
+    assert on_the_host_address(names) == {"alertmanager", "prometheus", "pyrra"}
     for name in names:
         probed = name.get("clusters", list(SITES))
+        if name["vip"] == wildcard_address():
+            assert probed == ["homelab-wsl-02"] and name["host"] in hosts["homelab-wsl"], name
+            continue
         assert probed == [cluster for cluster in SITES if name["host"] in hosts[cluster]], name
+
+
+def on_the_host_address(names: list[dict]) -> set[str]:
+    return {name["name"] for name in names if name["vip"] == wildcard_address()}
+
+
+def test_the_alerts_of_the_names_on_the_host_address_wait_while_the_site_is_away():
+    """One outage of homelab-wsl gives one alert. The inhibit rules name
+    exactly the probed names on the address of its host."""
+    config = yaml.safe_load((ROOT / "kubernetes/apps/monitoring/alertmanager/app/config/alertmanager.yml").read_text())
+    held = [rule for rule in config["inhibit_rules"]
+            if 'alertname = "ObservabilityIngressNameFailing"' in rule["target_matchers"]]
+    names = sorted(on_the_host_address(json.loads(INVENTORY.read_text())["ingress"]))
+    assert held == [{
+        "source_matchers": ['alertname = "PeerSiteUnreachable"', 'k8s_cluster = "homelab-wsl"'],
+        "target_matchers": ['alertname = "ObservabilityIngressNameFailing"', f'name = "{name}"',
+                            'k8s_cluster = "homelab-wsl-02"'],
+    } for name in names]
 
 
 def test_a_name_that_is_never_probed_has_a_record_and_no_probe():
