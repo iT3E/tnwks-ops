@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The route answers on HTTP too, with no redirect to HTTPS
+# (../internal/README.md). It comes after ../internal.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      - op: test
+        path: /spec/parentRefs/0/name
+        value: internal
+      - op: remove
+        path: /spec/parentRefs/0/sectionName

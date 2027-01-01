@@ -1,0 +1,14 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The app gets the Authorization header from the answer of the sign-in server
+# (../internal/README.md). It needs the rule `signed-in` or `group`: the
+# build fails without one.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: SecurityPolicy
+    patch: |-
+      - op: add
+        path: /spec/extAuth/http/headersToBackend/-
+        value: Authorization
