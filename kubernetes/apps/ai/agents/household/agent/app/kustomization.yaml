@@ -50,6 +50,8 @@ resources:
   - ./sandbox-ingress-public.yaml
   # The sign-in check of the Control UI, with its own ConfigMaps.
   - ./ui-proxy
+  - ./routes/openclaw-public
+  - ./routes/openclaw-sandbox-public
 components:
   - ../../../../../../components/agent-policy-check
 # The ConfigMaps of the pod. Each name gets a hash of its content, and

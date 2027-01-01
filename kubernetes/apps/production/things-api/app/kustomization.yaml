@@ -9,3 +9,22 @@ resources:
   - ./ingress-things-api.yaml
   - ./ingress-things-api-admin.yaml
   - ./ingress-old-webhook.yaml
+  - ./routes/things-api
+  - ./routes/things-api-admin
+  - ./routes/things-api-old-webhook
+# The route of the old webhook takes its path from its Ingress, so the path
+# is in one file. It goes after "(?i)".
+replacements:
+  - source:
+      kind: Ingress
+      name: things-api-old-webhook
+      fieldPath: spec.rules.0.http.paths.0.path
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: things-api-old-webhook
+        fieldPaths:
+          - spec.rules.0.matches.0.path.value
+        options:
+          delimiter: ")"
+          index: 1

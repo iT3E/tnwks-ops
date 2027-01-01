@@ -1,0 +1,22 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: packing-api
+spec:
+  hostnames:
+    - "sites.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: RegularExpression
+            value: (?i)/van-trip-colorado-2026/api(?:/(.*))?$
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: packing-api
+      backendRefs:
+        - name: packing-api
+          port: 80

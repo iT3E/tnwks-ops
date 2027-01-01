@@ -5,3 +5,5 @@ namespace: auth
 resources:
   - ./helmrelease.yaml
   - ./ingress-public.yaml
+  - ./referencegrant.yaml
+  - ./routes/oauth2-proxy-public
