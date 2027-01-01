@@ -1,6 +1,6 @@
 """The one try with an elevation tile for the ski planner (docs/apps/ski-elevation.md).
 
-- It is suspended. The pull request that starts it changes this test too.
+- It is on for one run. The pull request that suspends it again changes this test too.
 - Its pod reaches one host, and no other pod of the namespace reaches anything.
 - The rule for the marks was decided before any miss was known, so a change of it is seen here.
 - It prints the relief beside each miss, and it proposes no limit.
@@ -28,9 +28,16 @@ def objects(*kinds):
     return [d for d in found if d["kind"].endswith(kinds)]
 
 
-def test_it_is_suspended():
+def test_it_is_on_for_one_run():
+    """One minute of one day, in UTC. A start that is missed is not made up later, and a
+    run that fails is not tried again."""
     (job,) = objects("CronJob")
-    assert job["spec"]["suspend"] is True
+    spec = job["spec"]
+    assert (spec["suspend"], spec["schedule"]) == (False, "7 3 2 1 *")
+    assert "timeZone" not in spec
+    assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
+    assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
+    assert spec["jobTemplate"]["spec"]["template"]["spec"]["restartPolicy"] == "Never"
 
 
 def test_it_reaches_one_host():
