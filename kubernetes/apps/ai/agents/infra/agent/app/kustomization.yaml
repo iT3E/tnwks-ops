@@ -61,6 +61,8 @@ configMapGenerator:
   - name: agent-ui-settings
     literals:
       - OPENCLAW_UI_ORIGIN=https://infra-agents.${INTERNAL_DOMAIN}
+      # The name of the same UI under the apex (./ingress.yaml).
+      - OPENCLAW_UI_APEX_ORIGIN=https://infra-agents.${SECRET_DOMAIN}
       # The sandbox origin of the dashboard widgets: the host of
       # ./sandbox-ingress.yaml, never the origin of the UI. A container
       # with no such value (auth-keys, archive, backup) reads the fallback

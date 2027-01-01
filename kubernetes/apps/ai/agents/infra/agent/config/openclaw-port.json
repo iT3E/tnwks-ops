@@ -34,7 +34,8 @@
     "controlUi": {
       "enabled": true,
       "allowedOrigins": [
-        "${OPENCLAW_UI_ORIGIN}"
+        "${OPENCLAW_UI_ORIGIN}",
+        "${OPENCLAW_UI_APEX_ORIGIN}"
       ]
     }
   },

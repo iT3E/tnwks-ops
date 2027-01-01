@@ -16,6 +16,8 @@ configMapGenerator:
   - name: agent-ui-settings
     literals:
       - OPENCLAW_UI_ORIGIN=https://lab-agents.${INTERNAL_DOMAIN}
+      # The name of the same UI under the apex (./ingress.yaml).
+      - OPENCLAW_UI_APEX_ORIGIN=https://lab-agents.${SECRET_DOMAIN}
       # The model gateway of site 2: the LAN bridge of site 1 (cluster-settings).
       - LITELLM_BASE_URL=${LITELLM_URL}
       # Talk of the lab: the realtime endpoint of the same gateway.

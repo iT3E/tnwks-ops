@@ -87,14 +87,20 @@ def test_the_ingress_lets_in_the_group_admins_and_sends_the_ui_to_the_proxy():
     assert annotations["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
     assert annotations["nginx.ingress.kubernetes.io/auth-response-headers"] == "X-Auth-Request-Email"
     assert ingress["spec"]["ingressClassName"] == "nginx-internal"
-    (rule,) = ingress["spec"]["rules"]
-    # The web app of infra is infra-agents.<internal domain>.
+    rule, apex = ingress["spec"]["rules"]
+    # The web app of infra is infra-agents, under the internal domain and under
+    # the apex, with the same path.
     assert rule["host"] == "infra-agents.${INTERNAL_DOMAIN}"
+    assert apex == {"host": "infra-agents.${SECRET_DOMAIN}", "http": rule["http"]}
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
-    # The origin of the UI is the host of the Ingress.
+    # The origins of the UI are the hosts of the Ingress, in both configs.
     assert ui_settings()["OPENCLAW_UI_ORIGIN"] == f"https://{rule['host']}"
-    assert gateway()["controlUi"]["allowedOrigins"] == ["${OPENCLAW_UI_ORIGIN}"]
+    assert ui_settings()["OPENCLAW_UI_APEX_ORIGIN"] == f"https://{apex['host']}"
+    for name in ("openclaw.json", "openclaw-port.json"):
+        config = json.loads((APP.parent / "config" / name).read_text())
+        assert config["gateway"]["controlUi"]["allowedOrigins"] == [
+            "${OPENCLAW_UI_ORIGIN}", "${OPENCLAW_UI_APEX_ORIGIN}"]
     # The proxy asks the same URL and group, and sends on to the gateway
     # Service of this namespace.
     assert settings() == {"UI_PROXY_AUTH_URL": AUTH_URL,
@@ -210,11 +216,28 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
     annotations = ingress["metadata"]["annotations"]
     assert annotations["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
     assert ingress["spec"]["ingressClassName"] == "nginx-internal"
-    (rule,) = ingress["spec"]["rules"]
+    rule, apex = ingress["spec"]["rules"]
     assert rule["host"] == "infra-agents-sandbox.${INTERNAL_DOMAIN}"
+    assert apex == {"host": "infra-agents-sandbox.${SECRET_DOMAIN}", "http": rule["http"]}
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
     origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
     assert origin == f"https://{rule['host']}"
     assert origin != ui_settings()["OPENCLAW_UI_ORIGIN"]
     assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+
+
+def test_the_lab_ui_allows_the_hosts_of_its_ingress():
+    """The gateway of the lab lets in the internal and the apex name of its UI,
+    the two hosts of its Ingress, with the same path."""
+    lab = ROOT / "kubernetes/apps/ai/agents/lab/agent"
+    rule, apex = one(lab / "app/ingress.yaml", "Ingress")["spec"]["rules"]
+    assert (rule["host"], apex["host"]) == ("lab-agents.${INTERNAL_DOMAIN}", "lab-agents.${SECRET_DOMAIN}")
+    assert apex["http"] == rule["http"]
+    (literals,) = [g["literals"] for g in yaml.safe_load((lab / "app/kustomization.yaml").read_text())["configMapGenerator"]
+                   if g["name"] == "agent-ui-settings"]
+    origins = dict(line.split("=", 1) for line in literals)
+    config = json.loads((lab / "config/openclaw.json").read_text())
+    allowed = config["gateway"]["controlUi"]["allowedOrigins"]
+    assert allowed == ["${OPENCLAW_UI_ORIGIN}", "${OPENCLAW_UI_APEX_ORIGIN}"]
+    assert [origins[value[2:-1]] for value in allowed] == [f"https://{rule['host']}", f"https://{apex['host']}"]

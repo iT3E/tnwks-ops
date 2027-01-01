@@ -25,9 +25,10 @@ spec:
   tls:
     - hosts:
         - &host "lab-agents.${INTERNAL_DOMAIN}"
+        - &apexHost "lab-agents.${SECRET_DOMAIN}"
   rules:
     - host: *host
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -36,3 +37,5 @@ spec:
                 name: agent
                 port:
                   name: ui
+    - host: *apexHost
+      http: *http
