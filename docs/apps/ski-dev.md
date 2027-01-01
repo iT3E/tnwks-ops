@@ -34,12 +34,16 @@ The name does not exist on the internet: `home.arpa` is reserved for home networ
 2. Renovate opens a pull request here for dev. It merges on its own when
    `Build Success` is green, and dev shows the release.
 3. Renovate opens a second one for the live site, with `(live site)` at the end of
-   its title. It moves the page and the collector together, and it never merges on
-   its own. The infra agent or a person merges it, after a look at dev.
+   its title. It shows the new image lines, and it never merges on its own. The infra
+   agent can not merge it: the merge check judges only pull requests of the agent, so
+   this one never gets a `Merge gate` ([merge-check.md](merge-check.md)).
+4. When dev has run the same version without errors, the infra agent opens its own pull
+   request for the live site, with the identical image lines and digest. That one gets
+   the `Merge gate`. Renovate closes its own when the live site has the version.
 
-Before that merge, compare the version in the pull request with the one that dev
-shows. The pull request stays open and always moves to the newest release, so it
-can be ahead of what was looked at:
+Before step 4, compare the version in the pull request of Renovate with the one that
+dev shows. It stays open and always moves to the newest release, so it can be ahead of
+what was looked at:
 
 ```bash
 kubectl -n ski-dev get deploy ski-dev -o jsonpath='{.spec.template.spec.containers[0].image}'
