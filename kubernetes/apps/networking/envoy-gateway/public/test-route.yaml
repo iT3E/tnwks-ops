@@ -1,0 +1,41 @@
+---
+# The one route with no policy of its own. It answers 403 as long as the
+# policy of the Gateway refuses each request, and 200 if that policy is gone.
+# The probe is in probe.yaml.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: edge-test-public
+  namespace: networking
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+      namespace: networking
+  hostnames:
+    - "edge-test.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: edge-test-public
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: edge-test-public
+  namespace: networking
+spec:
+  directResponse:
+    statusCode: 200
+    contentType: text/plain
+    body:
+      type: Inline
+      inline: The policy of the Gateway does not refuse this request.
