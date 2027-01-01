@@ -111,4 +111,11 @@ module "mikrotik" {
   monitoring_username    = "mktxp"
   monitoring_source_list = local.monitoring_source_list
   monitoring_password    = data.sops_file.secrets.data["mktxp_password"]
+
+  # Rotation table row 15 of effort 0018: the new account of the provider
+  # login. The provider itself still reads routeros_username and
+  # routeros_password (providers.tf) until a later change.
+  service_account_username = data.sops_file.secrets.data["service_account_username"]
+  service_account_password = data.sops_file.secrets.data["service_account_password"]
+  provider_login_username  = data.sops_file.secrets.data["routeros_username"]
 }
