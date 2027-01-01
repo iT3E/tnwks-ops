@@ -224,7 +224,9 @@ def test_the_server_may_patch_only_in_the_namespaces_that_its_reads_bind(site):
             for verb in ("create", "update", "delete", "deletecollection"):
                 assert not can_i(account, verb, group, resource, namespace), (namespace, resource, verb)
         for group, resource in (("", "secrets"), ("", "pods"), ("", "pods/exec"), ("", "configmaps"),
-                                ("apps", "deployments/scale"), ("rbac.authorization.k8s.io", "rolebindings")):
+                                ("apps", "deployments/scale"), ("rbac.authorization.k8s.io", "rolebindings"),
+                                ("gateway.networking.k8s.io", "gateways"), ("gateway.networking.k8s.io", "httproutes"),
+                                ("gateway.envoyproxy.io", "securitypolicies")):
             for verb in ("get", "create", "update", "patch", "delete"):
                 assert not can_i(account, verb, group, resource, namespace), (namespace, resource, verb)
 
@@ -276,7 +278,8 @@ def test_the_operate_rights_are_listed_with_the_read_rights():
         # and so are the sandboxes (sandboxes.yaml).
         reads = (["./ai-read.yaml", "./household-read.yaml", "./sandboxes.yaml"] if site == "infra-flux"
                  else ["./ai-read.yaml", "./lab-read.yaml", "./security-read.yaml"])
-        assert k["resources"] == ["./rbac.yaml", "./cilium-policies.yaml", "./flux-operate.yaml", *reads], site
+        assert k["resources"] == ["./rbac.yaml", "./cilium-policies.yaml", "./gateway-api.yaml",
+                                  "./flux-operate.yaml", *reads], site
 
 
 # --- The agent
