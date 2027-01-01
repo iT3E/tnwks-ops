@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.860.0 - 2027-01-01
+
+### Changed
+
+* things-api: the storefront backend runs release 0.3.0, the first one built from the new public repository. It brings stripe-go 87.3.0, go-mail 0.8.2, x/image 0.49.0 and pgx 5.14.1. There is no database migration in it.
+
 ## v2.859.0 - 2027-01-01
 
 ### Changed
