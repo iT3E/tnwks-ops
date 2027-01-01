@@ -61,7 +61,8 @@ def test_internal_ingress_requires_the_same_group_as_the_indexer():
         {"tenant_patterns": ["global_tenant"], "allowed_actions": ["kibana_all_read"]}
     ]
     (rule,) = policy["spec"]["ingress"]
-    controller, proxy = rule["fromEndpoints"]
+    controller, gateway, proxy = rule["fromEndpoints"]
+    assert gateway["matchLabels"]["k8s:gateway.envoyproxy.io/owning-gateway-name"] == "internal"
     assert controller["matchLabels"]["k8s:app.kubernetes.io/instance"] == "ingress-nginx-internal"
     assert controller["matchLabels"]["io.cilium.k8s.policy.cluster"] == "${CLUSTER_NAME}"
     assert proxy["matchLabels"] == {

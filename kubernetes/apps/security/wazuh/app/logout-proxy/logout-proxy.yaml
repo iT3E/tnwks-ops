@@ -125,6 +125,13 @@ spec:
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
       toPorts:
         - ports:
             - port: "8080"

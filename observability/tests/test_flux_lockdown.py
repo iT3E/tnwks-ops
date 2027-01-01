@@ -552,6 +552,7 @@ def test_the_role_of_the_children_holds_no_more_than_their_kinds():
         ("apps", "deployments"), ("apps", "statefulsets"), ("batch", "cronjobs"),
         ("networking.k8s.io", "ingresses"), ("networking.k8s.io", "networkpolicies"),
         ("gateway.networking.k8s.io", "httproutes"), ("gateway.envoyproxy.io", "securitypolicies"),
+        ("gateway.networking.k8s.io", "backendtlspolicies"),
         ("monitoring.coreos.com", "prometheusrules"), ("monitoring.coreos.com", "servicemonitors"),
         ("helm.toolkit.fluxcd.io", "helmreleases")}
     read_only = set().union(*WAIT_READS.values())

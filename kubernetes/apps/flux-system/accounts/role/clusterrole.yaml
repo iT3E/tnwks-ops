@@ -52,3 +52,7 @@ rules:
   - apiGroups: ["gateway.envoyproxy.io"]
     resources: ["backendtrafficpolicies", "envoyextensionpolicies", "httproutefilters"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # The CA and the name for an app that speaks HTTPS.
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["backendtlspolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

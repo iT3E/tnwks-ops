@@ -14,6 +14,8 @@ resources:
   - ./dashboard-access.yaml
   # The logout path of the dashboard (dashboard-access.yaml).
   - ./logout-proxy
+  - ./routes/wazuh-dashboard
+  - ./routes/wazuh-dashboard-logout
 configMapGenerator:
   # Mounted by the patch of the manager in ../ks.yaml, by this name.
   - name: wazuh-manager-config

@@ -77,6 +77,13 @@ spec:
             k8s:io.kubernetes.pod.namespace: networking
             k8s:app.kubernetes.io/instance: ingress-nginx-internal
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: networking
+            k8s:app.kubernetes.io/name: envoy
+            k8s:app.kubernetes.io/component: proxy
+            k8s:gateway.envoyproxy.io/owning-gateway-name: internal
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The logout path (logout-proxy/).
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: security
