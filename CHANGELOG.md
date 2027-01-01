@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.853.1 - 2027-01-01
+
+### Fixed
+
+* The live ski planner runs 0.23.1: corrections of the daily score of the forecasts
+
 ## v2.853.0 - 2027-01-01
 
 ### Changed
