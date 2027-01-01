@@ -72,6 +72,8 @@ KINDS = {
     "Ingress": ("ingresses", True),
     "PrometheusRule": ("prometheusrules", True),
     "ServiceMonitor": ("servicemonitors", True),
+    "HTTPRoute": ("httproutes", True),
+    "SecurityPolicy": ("securitypolicies", True),
     "Pod": ("pods", True),
     "Event": ("events", True),
     "ClusterRole": ("clusterroles", False),

@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Rule `group <name>`: only a member of the group gets in (../README.md).
+# The route names the group in the annotation edge.home.arpa/group. The
+# build fails when a route has no such annotation.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components:
+  - ../signed-in
+patches:
+  - target:
+      kind: SecurityPolicy
+    patch: |-
+      - op: replace
+        path: /spec/extAuth/http/pathOverride
+        value: /?allowed_groups=set-by-the-replacement-below
+replacements:
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.annotations.[edge.home.arpa/group]
+    targets:
+      - select:
+          kind: SecurityPolicy
+        fieldPaths:
+          - spec.extAuth.http.pathOverride
+        options:
+          delimiter: "="
+          index: 1
