@@ -21,8 +21,8 @@ SKIPPED = {
 EXCEPTIONS = {
     "infrastructure/terraform/environments/prod/mikrotik/dns-sites.tf": (
         {"agents", "agents-sandbox", "changedetection", "firefly", "grafana", "grafana-embed", "hass", "immich",
-         "immichframe", "jellyfin", "kitchen-screensaver", "mealie-embed", "qbittorrent", "ski", "transcriber", "unifi",
-         "wazuh"},
+         "immichframe", "infra-agents", "infra-agents-sandbox", "jellyfin", "kitchen-screensaver", "lab-agents",
+         "mealie-embed", "qbittorrent", "ski", "transcriber", "unifi", "wazuh"},
         "the internal router records"),
     "infrastructure/terraform/modules/aws/cognito.tf": (
         {"grafana", "hass", "immich", "oauth2"}, "the registered URLs of the internal hosts"),
@@ -40,6 +40,11 @@ EXCEPTIONS = {
         {"ski"}, "the copy of openclaw.json with its own port"),
     "kubernetes/apps/ai/agents/infra/fetch-proxy/app/envoy.yaml": (
         {"ski"}, "the route for the site that openclaw.json names"),
+    "kubernetes/apps/ai/agents/infra/agent/app/kustomization.yaml": (
+        {"infra-agents", "infra-agents-sandbox"},
+        "the allowed origin of the internal host, which still serves the UI, and the one origin of its widgets"),
+    "kubernetes/apps/ai/agents/lab/agent/app/kustomization.yaml": (
+        {"lab-agents"}, "the allowed origin of the internal host, which still serves the UI"),
 }
 DOMAIN = rf"(?:{re.escape(INTERNAL)}|\$\{{{{?(?:INTERNAL|CLUSTER)_DOMAIN\}}}}?)"
 

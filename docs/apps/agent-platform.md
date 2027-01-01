@@ -805,7 +805,8 @@ keeping.
   lab. Its parts: the sandbox gateway (`lab/sandbox-gateway/`, OpenShell with
   values of its own) and the agent (`lab/agent/`): one Deployment, a 2 GiB
   state volume, the Service and the Ingress
-  `lab-agents.internal.tnwks.us` on `nginx-internal`, behind the sign-in
+  `lab-agents.internal.tnwks.us` (and `lab-agents` under the apex) on
+  `nginx-internal`, behind the sign-in
   check of the group `admins`, as for the infra agent. The ui-proxy is a
   container of the agent pod, so the gateway trusts 127.0.0.1 only, with
   `gateway.auth.trustedProxy.allowLoopback` set (OpenClaw refuses a

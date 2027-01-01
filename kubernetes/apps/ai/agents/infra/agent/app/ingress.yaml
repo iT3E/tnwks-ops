@@ -23,9 +23,10 @@ spec:
   tls:
     - hosts:
         - &host "infra-agents.${INTERNAL_DOMAIN}"
+        - &apexHost "infra-agents.${SECRET_DOMAIN}"
   rules:
     - host: *host
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -34,3 +35,5 @@ spec:
                 name: ui-proxy
                 port:
                   name: ui
+    - host: *apexHost
+      http: *http

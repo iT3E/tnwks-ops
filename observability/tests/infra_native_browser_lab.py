@@ -128,6 +128,7 @@ def lab_env() -> dict[str, str]:
     env = {n: "lab" for n in names}
     env.update({"OPENCLAW_UI_ALLOW_USER": USER, "TELEGRAM_ALLOW_FROM": "123456",
                 "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid",
+                "OPENCLAW_UI_APEX_ORIGIN": "https://ui-apex.example.invalid",
                 "OPENCLAW_UI_SANDBOX_ORIGIN": "https://sandbox.example.invalid"})
     env.update(PLACEHOLDER_DSN)
     return env

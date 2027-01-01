@@ -1,0 +1,33 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# records under the apex of the Control UIs of the infra agent and of the lab
+# (docs/wsl/multi-site.md, "Names under the apex"), an A record and a dummy
+# AAAA each, and the order of the static records. Remove this file in the pull
+# request after the apply.
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_infra_agents\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_infra_agents_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_infra_agents_sandbox\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_infra_agents_sandbox_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_lab_agents\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_lab_agents_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_move_items.dns_static"
+action = "update"

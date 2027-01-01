@@ -24,9 +24,10 @@ spec:
   tls:
     - hosts:
         - &host "infra-agents-sandbox.${INTERNAL_DOMAIN}"
+        - &apexHost "infra-agents-sandbox.${SECRET_DOMAIN}"
   rules:
     - host: *host
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -35,3 +36,5 @@ spec:
                 name: ui-proxy
                 port:
                   name: sandbox
+    - host: *apexHost
+      http: *http
