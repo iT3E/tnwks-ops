@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The CRDs of the Gateway API v1.6.1 (standard channel) and of Envoy Gateway
+  v1.10.1 on both sites, as two HelmReleases from the published charts, pinned
+  by digest. No uninstall, rollback or upgrade of them deletes a CRD.
+time: 2026-12-31T10:31:01.000000000Z
