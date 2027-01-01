@@ -144,7 +144,8 @@ spec:
       protocol: TCP
 ---
 # The sign-in check of the Control UI. In: the internal ingress controller
-# on the UI port (8080) and the sandbox port of the widgets (8082), and the
+# and the proxies of the internal Gateway (../routes), on the UI port (8080)
+# and the sandbox port of the widgets (8082), and the
 # kubelet on the node on the health port (8081) only. Out: the sign-in
 # server, the gateway and sandbox ports of the agent, and DNS for those two
 # names only. The namespace's default deny holds the rest
@@ -166,6 +167,13 @@ spec:
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
       toPorts:
         - ports:
             - port: "8080"

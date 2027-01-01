@@ -34,6 +34,8 @@ resources:
   # sign-in check (./sandbox-ingress.yaml).
   - ./sandbox-ingress.yaml
   - ./ui-proxy
+  - ./routes/openclaw
+  - ./routes/openclaw-sandbox
 components:
   - ../../../../../../components/agent-policy-check
 # The ConfigMaps of the pod. Each name gets a hash of its content, and

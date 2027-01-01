@@ -64,7 +64,8 @@ def code(path: Path) -> list[str]:
 # The one difference of the policy: the household admits the public
 # controller and the proxies of the public Gateway too, for its public hosts
 # (household/agent/app/ingress-public.yaml and routes). Infra has no public
-# host, so its policy admits the internal controller only.
+# host, so its policy admits the internal controller and the proxies of the
+# internal Gateway only.
 PUBLIC_CONTROLLER = [
     "        - matchLabels:",
     "            io.kubernetes.pod.namespace: networking",
@@ -81,8 +82,6 @@ PUBLIC_GATEWAY = [
     "            app.kubernetes.io/component: proxy",
     "            gateway.envoyproxy.io/owning-gateway-name: public",
 ]
-# The household has the proxies of the internal Gateway too.
-INTERNAL_GATEWAY = [*PUBLIC_GATEWAY[:-1], "            gateway.envoyproxy.io/owning-gateway-name: internal"]
 
 
 def without(lines: list[str], block: list[str]) -> list[str]:
@@ -136,9 +135,7 @@ def test_the_proxy_is_the_one_of_the_household_but_for_its_namespace():
     Service and policy are the household's with agents-household read as
     agents-infra, less the household's rules for its public hosts."""
     assert code(UI / "default.conf.template") == code(HOUSEHOLD_UI / "default.conf.template")
-    household = code(HOUSEHOLD_UI / "ui-proxy.yaml")
-    for block in (PUBLIC_CONTROLLER, PUBLIC_GATEWAY, INTERNAL_GATEWAY):
-        household = without(household, block)
+    household = without(without(code(HOUSEHOLD_UI / "ui-proxy.yaml"), PUBLIC_CONTROLLER), PUBLIC_GATEWAY)
     assert "".join(code(PROXY)) == "".join(household).replace("agents-household", NAMESPACE)
     template = (UI / "default.conf.template").read_text()
     lines = [line.strip() for line in template.splitlines()]
