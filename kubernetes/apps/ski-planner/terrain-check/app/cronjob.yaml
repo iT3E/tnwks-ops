@@ -47,7 +47,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: check
-              image: docker.io/mambaorg/micromamba:2.3.0-debian12-slim@sha256:d008b2611d604c4e0c8e3652c7f9dca7cd65a103d68a2db30112702078a45c7a
+              image: docker.io/mambaorg/micromamba:2.10.0-debian12-slim@sha256:bd7f1077166c1c71e9375a0e54835f151d5f216b96301b75f888c53c46d8e78b
               command: ["/bin/bash", "/scripts/check.sh"]
               env:
                 - name: PLANNER_COMMIT
