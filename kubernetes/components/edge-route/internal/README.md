@@ -6,7 +6,7 @@ more part.
 
 | Part | Place | What it adds |
 | --- | --- | --- |
-| `internal` | After the rule | The HTTPS listener of the internal Gateway as the parent, the label `edge.home.arpa/gateway: internal`, the headers of `headers`, and the sign-in of the internal hosts |
+| `internal` | After the rule | The HTTPS listener of the internal Gateway as the parent, the label `edge.home.arpa/gateway: internal`, and the headers of `headers` |
 | `headers` | Never in a route | `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Host`, for the part of a Gateway |
 | `https-backend` | Before `internal` | A BackendTLSPolicy: the app speaks HTTPS, and the Gateway checks its certificate |
 | `authorization-from-check` | Before `internal` | The app gets `Authorization` from the answer of the sign-in server. For `signed-in` and `group` |

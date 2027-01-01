@@ -25,27 +25,3 @@ patches:
             name: internal
             namespace: networking
             sectionName: https
-  - target:
-      kind: HTTPRoute
-    patch: |-
-      apiVersion: gateway.networking.k8s.io/v1
-      kind: HTTPRoute
-      metadata:
-        name: any
-        annotations:
-          edge.home.arpa/sign-in: https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=
-replacements:
-  # The sign-in of the internal hosts, in the script of ../signed-in. It is
-  # the text between quotation marks 39 and 40 of the script. The test of the
-  # parts compares the whole script.
-  - source:
-      kind: HTTPRoute
-      fieldPath: metadata.annotations.[edge.home.arpa/sign-in]
-    targets:
-      - select:
-          kind: EnvoyExtensionPolicy
-        fieldPaths:
-          - spec.lua.0.inline
-        options:
-          delimiter: '"'
-          index: 39
