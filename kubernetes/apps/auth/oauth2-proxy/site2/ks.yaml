@@ -1,0 +1,18 @@
+---
+# The Service of the sign-in server at homelab-wsl-02 (./app). The server runs
+# on homelab-wsl only.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: oauth2-proxy-site2-service
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/auth/oauth2-proxy/site2/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

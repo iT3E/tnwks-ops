@@ -104,6 +104,11 @@ spec:
         skip_provider_button = true
     extraArgs:
       provider: oidc
+    # homelab-wsl-02 asks this server through a Service of the same name
+    # (../site2). Only this site has a pod.
+    service:
+      annotations:
+        service.cilium.io/global: "true"
     ingress:
       enabled: true
       className: nginx-internal

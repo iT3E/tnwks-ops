@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The Service of the sign-in server on homelab-wsl-02, which leads to the server
+  on homelab-wsl through Cluster Mesh, and two test routes on the internal
+  Gateway that use it. No name leads to the routes.
+time: 2026-12-31T19:00:00.000000000Z

@@ -91,6 +91,8 @@ wsl-02:
   networking:
     edge-redirect: open
     edge-test-internal: refused
+    edge-test-right-group: group admins
+    edge-test-wrong-group: group edge-test-nobody
     unifi: signed-in
   production:
     changedetection: group admins
