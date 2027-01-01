@@ -193,6 +193,11 @@ resources:
   - ../../../apps/ski-planner/terrain-check/ks.yaml
   # One run that measures the models for its summary. Out after the test.
   - ../../../apps/ski-planner/summary-test/ks.yaml
+  # One try with an elevation tile, in a namespace of its own. Out after the try
+  # (docs/apps/ski-elevation.md).
+  - ../../../apps/ski-elevation/namespace.yaml
+  - ../../../apps/ski-elevation/networkpolicy.yaml
+  - ../../../apps/ski-elevation/ks.yaml
   # Its dev site: unreviewed work, samples only, no egress
   # (docs/apps/ski-dev.md). The namespace ski-preview is the one that it left.
   - ../../../apps/ski-dev/namespace.yaml

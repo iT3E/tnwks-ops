@@ -2,10 +2,8 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended, and it can not work yet:
-# - default-deny (../../namespace.yaml) lets no pod out, so the first step stops at
-#   the name of the host. That rule is not changed here.
-# - the last step needs a release of the app that has elevation_file.py.
+# It is suspended. Do not start it before the image of the app below is a release that
+# has elevation_file.py: without it the last step fails.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -42,7 +40,11 @@ spec:
             fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
-          # Each step has the room that the quota leaves beside the page.
+          # Ask for the name as it is, so the DNS rule needs one name only.
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
           initContainers:
             - name: fetch
               image: ghcr.io/it3e/tnwks-ski-planner:0.26.1@sha256:e9a28d86a96c455a4698611608ea13195261486159f7d49b11fa16190be49315
@@ -57,11 +59,11 @@ spec:
                   value: 951230e8ff59a05ae1b3a94eaebe19e7-87
               resources: &room
                 requests:
-                  cpu: 50m
-                  memory: 128Mi
-                limits:
-                  cpu: 500m
+                  cpu: 100m
                   memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
               securityContext: &closed
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

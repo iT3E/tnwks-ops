@@ -2,9 +2,9 @@
 
 One try for the [ski planner](ski-planner.md): can it use the elevation data of the
 USGS after a change from degrees to metres, and how far do the heights miss known
-survey marks? The suspended CronJob `ski-elevation-try` is in the namespace `ski-dev` on
-homelab-wsl-02 ([ski-dev.md](ski-dev.md)), never in the live one. Manifests:
-`kubernetes/apps/ski-dev/app/elevation-try/`. The app uses nothing of it.
+survey marks? The suspended CronJob `ski-elevation-try` has the namespace `ski-elevation` for
+itself, on homelab-wsl-02. Manifests: `kubernetes/apps/ski-elevation/`. Neither the live site
+nor the [dev site](ski-dev.md) uses anything of it.
 
 | Step | Image | What it does |
 | --- | --- | --- |
@@ -12,31 +12,36 @@ homelab-wsl-02 ([ski-dev.md](ski-dev.md)), never in the live one. Manifests:
 | `convert` | GDAL | changes it to UTM with cells of 10 m, and reads the heights at the marks |
 | `measure` | the app | picks the marks, prints each miss, and reads the file with `elevation_file.py` |
 
-It uses no key, no database and no volume that stays.
+## What it may do
+
+- **Out:** DNS for the one name `prd-tnm.s3.amazonaws.com`, and that host on port 443. The
+  default deny of the namespace holds the rest, and nothing comes in.
+- **Nothing to take:** no Secret, no database, no token of a service account.
+- **Small:** the quota has room for one pod of one CronJob, and for no Secret, Service, page
+  or volume claim. The tile and the new file are on up to 2 GiB of temporary disk.
+
+The Flux account `flux-child-ski-elevation` has the shared role `flux-child`, as each app
+outside the class, and only in this namespace. That role could write a Secret or a
+Deployment; the quota refuses both, and the account can not change the quota.
 
 ## What it waits for
 
-1. **A way out.** The namespace has no egress rule, by its own rule. The job needs DNS
-   and `prd-tnm.s3.amazonaws.com` on port 443, and no other host. Until that is
-   decided, `fetch` fails.
-2. **A release of the app with `elevation_file.py`** (tnwks-ski-planner PR 51). With an
-   older one, `measure` prints the misses, then `WAITS`, and the run fails.
-
-The quota of the namespace has room for this one pod beside the page. While the job
-runs, a new version of the dev page waits.
+A release of the app with `elevation_file.py` (tnwks-ski-planner PR 51), and that image in
+`cronjob.yaml`. Nobody starts the job before. With an older one, `measure` prints the misses,
+then `WAITS`, and the run fails.
 
 For one run, set `schedule` to a minute of that day and `suspend` to false in one pull
 request. Read the result, then set `suspend` back:
 
 ```sh
-kubectl -n ski-dev logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
+kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
 ```
 
 ## How the survey marks are picked
 
 The marks are from the National Geodetic Survey. `marks.csv` has all that we found in
 the square of the tile on 2027-01-01 with an adjusted position and a NAVD 88 height from
-levelling or GPS. A mark with a position read from a map, or a height computed from an
+levelling or GPS: 27 marks. Each answer of the survey was whole. A mark with a position read from a map, or a height computed from an
 older system, is not in it. The job does not ask the survey, so it needs no second host.
 
 `measure.py` takes a mark only when:
@@ -49,7 +54,11 @@ older system, is not in it. The job does not ask the survey, so it needs no seco
 
 From these it takes 8, in turn from each quarter of the tile, in the order of their ID.
 It needs 5 or more, in 3 quarters or more, with 50 m or more between the lowest and the
-highest. With fewer, the answer is "not known".
+highest. With fewer, the answer is "not known". The 50 m are our own number for this try, with
+no source.
+
+An estimate with the point service of the USGS says that 21 of the 27 fit. The job decides it on
+its own cells.
 
 The rule never looks at the height of a mark against the file.
 
@@ -72,5 +81,30 @@ the program. We have not proved it. The target is EPSG:6340, the same system in 
 11, so no step moves the data to an other one. The heights stay as they are: metres in
 NAVD 88.
 
-The app reads a mark as WGS 84, and the marks are NAD 83 (2011), 1 to 2 m away. So the
-limit that the app needs can differ a little from the largest miss.
+## The marks as WGS 84
+
+The reader of the app takes a mark as WGS 84, so `measure.py` changes the position first, with
+the published numbers of EPSG 8970 (ITRF2014 to NAD 83 (2011) at 2010.0), taken the other way.
+WGS 84 is ITRF2014 to some centimetres. At the marks the change is 1.3 m to the west and 0.4 m to
+the north, and no change of the height. GDAL compares the marks before that, in NAD 83 (2011),
+as the tile.
+
+The size and the sign were checked with positions that NOAA publishes in both systems, for
+three stations of its network: the change is the same to 1 mm. It was not checked with GDAL. Two
+of the marks have NAD 83 of 1992. We take them as 2011, and how far that is off is not checked.
+
+## Remove it after the try
+
+1. Write down the result: the log goes with the namespace.
+2. In one pull request, remove `kubernetes/apps/ski-elevation/`, its three lines in
+   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, its name in `.sops.yaml`, this page and its
+   line in `docs/README.md`. Then write the lists and the account again, and commit what changes:
+
+   ```sh
+   python3 kubernetes/apps/flux-system/admission/classlist.py write
+   python3 kubernetes/apps/flux-system/lockdown/accounts.py write
+   ```
+
+3. The namespace has no prune label, so Flux deletes it after the merge, with all that is in
+   it. Look: `kubectl get namespace ski-elevation` must find nothing, and
+   `kubectl -n flux-system get kustomization,serviceaccount | grep ski-elevation` too.
