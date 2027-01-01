@@ -95,6 +95,7 @@ def test_the_controller_leaves_the_crds_alone_and_restarts_on_a_new_config():
     assert release["values"]["deployment"]["replicas"] == 2
 
 
-def test_site_1_alone_runs_the_controller_and_the_gateway():
-    entries = {"flux-system/envoy-gateway", "flux-system/envoy-gateway-public"}
-    assert {site: entries & set(classlist.walk(site)) for site in classlist.SITES} == {"wsl": entries, "wsl-02": set()}
+def test_both_sites_run_the_controller_and_site_1_alone_the_public_gateway():
+    controller, gateway = "flux-system/envoy-gateway", "flux-system/envoy-gateway-public"
+    found = {site: {controller, gateway} & set(classlist.walk(site)) for site in classlist.SITES}
+    assert found == {"wsl": {controller, gateway}, "wsl-02": {controller}}
