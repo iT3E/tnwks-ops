@@ -3,6 +3,106 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.852.0 - 2026-12-31
+
+### Changed
+
+* ski-dev: the preview site of the ski planner is now the dev site, at ski-dev.home.arpa; ski-preview.home.arpa stops. A release reaches dev on its own, and the live site by a pull request that waits for a merge by hand
+
+## v2.851.0 - 2026-12-31
+
+### Changed
+
+* The uptime probes ask eleven LAN-only apps and the sign-in server for their names under the apex, seven of them for the first time. The links of Alertmanager, Prometheus and Sonarr use those names too.
+
+## v2.850.0 - 2026-12-31
+
+### Added
+
+* Pyrra: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Z-Wave JS UI: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Frigate: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Firefly III: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Grafana: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* changedetection: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Transcriber: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* UniFi: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* The Wazuh dashboard: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Immich: a name under the apex next to the internal one.
+* On the LAN, the router answers the names under the apex of Home Assistant, Jellyfin and the household UI.
+
+### Removed
+
+* The test name under the apex of the router, with its lines in the record test and its runbook.
+
+## v2.849.0 - 2026-12-31
+
+### Added
+
+* Alerts for the collector of the ski planner, when a run is 3 hours late, when no run was stored for 24 hours, and when its storage fails again and again.
+
+## v2.848.0 - 2026-12-31
+
+### Added
+
+* On the LAN, the router leads the host of the sign-in server under the apex to its own VIP on the internal controller. The internal host stays.
+
+## v2.847.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 2, next to the internal one: ImmichFrame, the kitchen screensaver, Prowlarr, qBittorrent, Radarr, the ski planner and Sonarr.
+
+### Removed
+
+* The CNAME test record under the apex of the router, with its check in the record test.
+
+## v2.846.0 - 2026-12-31
+
+### Added
+
+* The internal Ingresses of the sign-in server, Jellyfin, Home Assistant and the household UI also have the hosts under the apex. The internal hosts stay.
+
+## v2.845.0 - 2026-12-31
+
+### Changed
+
+* The ski planner and its preview site run 0.22.0: the daily score of the forecasts starts with two public reference towns
+
+## v2.844.0 - 2026-12-31
+
+### Removed
+
+* aws and cloudflare: the plan gate files of changes that are applied
+
+## v2.843.0 - 2026-12-31
+
+### Added
+
+* The Cognito app client of Immich also holds its callbacks and its logout URL under the apex, and the client of the sign-in server the landing page of Grafana there. The internal URLs stay.
+
+## v2.842.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 1, next to the internal one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie kiosk host, the Obsidian database and Prometheus. A check of the record test holds both names of an app to the same Ingresses and paths.
+
+### Changed
+
+* Encrypted Client Hello is off for the main zone, and the Cloudflare module takes settings for one zone (zone_settings).
+
+## v2.841.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)
+
+## v2.840.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories
+
 ## v2.839.0 - 2026-12-31
 
 ### Changed

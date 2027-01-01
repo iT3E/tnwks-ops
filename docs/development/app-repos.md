@@ -32,7 +32,8 @@ any time of day (the rule of our own images in
 `.github/renovate/autoMerge.json5`,
 [docs/operations/renovate.md](../operations/renovate.md)). The image of the
 host server of main is the one that a person reviews, as the other MCP
-servers are.
+servers are. The live site of the ski planner waits for a merge by hand, after
+its dev site ([ski-dev.md](../apps/ski-dev.md)).
 
 | Repo | Language | Image | Pinned here as |
 | --- | --- | --- | --- |

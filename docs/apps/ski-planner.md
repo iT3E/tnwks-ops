@@ -34,10 +34,11 @@ kubectl -n ski-planner logs -l app.kubernetes.io/name=terrain-check --tail=-1 | 
 
 ## The test version
 
-`https://ski.internal.tnwks.us`, on the home network and the VPN only: the
-internal ingress of homelab-wsl-02 and a record of the router
-(`wsl02_ski` in `dns-sites.tf`). It has no login. The start of a person goes to
-the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
+`https://ski.internal.tnwks.us` and the same name under the apex, on the home
+network and the VPN only: the internal ingress of homelab-wsl-02 and a record of
+the router for each name (`wsl02_ski` and `apex_apps` in `dns-sites.tf`). It has
+no login. The start of a person goes to the pod for one request, and nothing
+stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
 
 Two Deployments run the same image, and the database is between them:
 
@@ -73,6 +74,49 @@ fails.
 ```bash
 kubectl -n ski-planner get pod -l app.kubernetes.io/name=ski-planner
 kubectl -n ski-planner logs deploy/ski-planner-collector
+```
+
+## The alerts
+
+Three alerts of homelab-wsl-02 watch the collector
+(`kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/ski-planner.yaml`).
+They read the counters of the database, because the log of the collector goes to
+no Loki and the app has no metrics. So they do not need the pod or a log line.
+
+| Alert | It fires when | What a person sees |
+| --- | --- | --- |
+| `SkiPlannerResultsLate` | No complete run was stored for 9 hours: the next run is 3 hours late. Also when Open-Meteo gives no forecasts, although the runs are stored, and when the counters are gone for 15 minutes | The page shows the last results. With no forecasts from Open-Meteo it shows new results without them |
+| `SkiPlannerResultsTooOld` | No complete run was stored for 24 hours | The page gives no call. A run that failed at its migration, or a run with no forecasts, can still have stored the page |
+| `SkiPlannerRunFails` | Database work fails again and again, for about 30 to 100 minutes. The cause is a run of the collector or statements of the page | New results can be missing or not complete. The two logs tell which part failed |
+
+A run that can not reach the database writes nothing, so only the first two
+alerts see it. A run that fails and then is stored at a later try gives no alert.
+Four releases in 90 minutes give a false `SkiPlannerRunFails`. With a slow router the
+tries are further apart, and the alert can take up to about 100 minutes. It never
+fires when the tries are 31 minutes or more apart.
+
+A run with no forecasts from Open-Meteo writes about 150 to 200 rows (an estimate), so
+it does not count as complete. `SkiPlannerResultsLate` then fires after 9 hours.
+`SkiPlannerResultsTooOld` can stay quiet, because the runs of a day can write more than
+500 rows together.
+
+A complete run writes more than 1,000 rows, and the limit is 500. PostgreSQL also
+counts the rows of a transaction that it takes back, so failed tries add rows.
+The limit holds for 3 rows at each try for a day, and for 9 rows at each try for
+9 hours. If a later version writes much less in a run, or much more in a failed
+try, change the limit.
+
+The rules load at homelab-wsl-02 only. After a move of the app to homelab-wsl no
+rule watches it. A new or restored database starts its counters again, so
+`SkiPlannerResultsLate` can fire until the next complete run.
+
+First read the log, then the state of the pod and of the database:
+
+```bash
+kubectl -n ski-planner logs deploy/ski-planner-collector | grep -E 'storage stopped|"command"'
+kubectl -n ski-planner logs deploy/ski-planner --tail=100
+kubectl -n ski-planner get deploy,pod
+kubectl -n databases get cluster ski-planner-pg
 ```
 
 ## The database

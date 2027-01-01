@@ -1,0 +1,19 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the dev
+# site of the ski planner gets the name ski-dev.home.arpa in place of
+# ski-preview.home.arpa (docs/apps/ski-dev.md). One record goes, one comes, and
+# the order of the static records follows. Remove this file in the pull request
+# after the apply.
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_dev\"]"
+action = "create"
+reason = "The router record of the ski dev site"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_preview\"]"
+action = "delete"
+reason = "The old name of the ski dev site"
+
+[[residual]]
+address = "module.mikrotik.routeros_move_items.dns_static"
+action = "update"
+reason = "The order of the static records, with the new record and without the old one"

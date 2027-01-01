@@ -577,6 +577,14 @@
       ]
     },
     {
+      "name": "blackbox-exporter",
+      "host": "blackbox-exporter.tnwks.us",
+      "vip": "10.10.95.16",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
       "host": "changedetection.internal.tnwks.us",
       "vip": "10.10.95.200"
@@ -593,8 +601,16 @@
     },
     {
       "name": "grafana-embed",
-      "host": "grafana-embed.internal.tnwks.us",
+      "host": "grafana-embed.tnwks.us",
       "vip": "10.10.95.10"
+    },
+    {
+      "name": "hajimari",
+      "host": "hajimari.tnwks.us",
+      "vip": "10.10.95.17",
+      "clusters": [
+        "homelab-wsl"
+      ]
     },
     {
       "name": "hass",
@@ -608,7 +624,7 @@
     },
     {
       "name": "immichframe",
-      "host": "immichframe.internal.tnwks.us",
+      "host": "immichframe.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
@@ -634,17 +650,57 @@
     },
     {
       "name": "kitchen-screensaver",
-      "host": "kitchen-screensaver.internal.tnwks.us",
+      "host": "kitchen-screensaver.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "mealie-embed",
-      "host": "mealie-embed.internal.tnwks.us",
+      "host": "mealie-embed.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
+      "name": "oauth2",
+      "host": "oauth2.tnwks.us",
+      "vip": "10.10.95.12",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
+      "name": "obsidian-couchdb",
+      "host": "obsidian-couchdb.tnwks.us",
+      "vip": "10.10.95.15",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
+      "name": "prowlarr",
+      "host": "prowlarr.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
       "name": "qbittorrent",
-      "host": "qbittorrent.internal.tnwks.us",
+      "host": "qbittorrent.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "radarr",
+      "host": "radarr.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "sonarr",
+      "host": "sonarr.tnwks.us",
       "vip": "10.10.95.200",
       "clusters": [
         "homelab-wsl-02"
