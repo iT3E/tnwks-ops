@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.858.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the suspended test of the models uses release 0.24.1, tells a reached limit of the plan from a model that did not pass, and can be started for one day only
+
 ## v2.857.0 - 2027-01-01
 
 ### Changed
