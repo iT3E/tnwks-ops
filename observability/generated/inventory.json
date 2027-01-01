@@ -562,7 +562,7 @@
   "ingress": [
     {
       "name": "agents",
-      "host": "agents.internal.tnwks.us",
+      "host": "agents.tnwks.us",
       "vip": "10.10.95.10",
       "clusters": [
         "homelab-wsl"
@@ -570,10 +570,18 @@
     },
     {
       "name": "agents-sandbox",
-      "host": "agents-sandbox.internal.tnwks.us",
+      "host": "agents-sandbox.tnwks.us",
       "vip": "10.10.95.10",
       "clusters": [
         "homelab-wsl"
+      ]
+    },
+    {
+      "name": "alertmanager",
+      "host": "alertmanager.tnwks.us",
+      "vip": "10.10.91.142",
+      "clusters": [
+        "homelab-wsl-02"
       ]
     },
     {
@@ -622,7 +630,7 @@
     },
     {
       "name": "hass",
-      "host": "hass.internal.tnwks.us",
+      "host": "hass.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
@@ -653,7 +661,7 @@
     },
     {
       "name": "jellyfin",
-      "host": "jellyfin.internal.tnwks.us",
+      "host": "jellyfin.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
@@ -683,9 +691,25 @@
       ]
     },
     {
+      "name": "prometheus",
+      "host": "prometheus.tnwks.us",
+      "vip": "10.10.91.142",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
       "name": "prowlarr",
       "host": "prowlarr.tnwks.us",
       "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "pyrra",
+      "host": "pyrra.tnwks.us",
+      "vip": "10.10.91.142",
       "clusters": [
         "homelab-wsl-02"
       ]
