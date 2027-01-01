@@ -5,6 +5,7 @@ namespace: selfhosted
 resources:
   - ./secrets.sops.yaml
   - ./helmrelease.yaml
+  - ./routes/kitchen-screensaver
 # The service is src/server.py (standard library only) and the page
 # src/index.html, run on the stock Python image. tests/ stays out of the
 # ConfigMap: run it locally (python3 -m unittest discover -s tests, here).

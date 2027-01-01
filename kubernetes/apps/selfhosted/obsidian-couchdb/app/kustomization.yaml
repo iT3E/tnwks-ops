@@ -5,6 +5,7 @@ namespace: selfhosted
 resources:
   - helmrelease.yaml
   - secrets.sops.yaml
+  - ./routes/obsidian-couchdb
 commonLabels:
   app.kubernetes.io/name: obsidian-couchdb
   app.kubernetes.io/instance: obsidian-couchdb

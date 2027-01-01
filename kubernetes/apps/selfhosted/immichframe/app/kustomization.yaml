@@ -5,6 +5,7 @@ namespace: selfhosted
 resources:
   - ./secrets.sops.yaml
   - ./helmrelease.yaml
+  - ./routes/immichframe
 configMapGenerator:
   - name: immichframe-config
     files:

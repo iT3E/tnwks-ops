@@ -5,6 +5,7 @@ namespace: selfhosted
 resources:
   - ./secrets.sops.yaml
   - ./helmrelease.yaml
+  - ./routes/immich
 configMapGenerator:
   - name: immich-config
     files:

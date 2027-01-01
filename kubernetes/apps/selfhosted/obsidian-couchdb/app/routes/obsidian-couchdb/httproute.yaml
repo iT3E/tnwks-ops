@@ -1,0 +1,18 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: obsidian-couchdb
+spec:
+  hostnames:
+    - "obsidian-couchdb.${INTERNAL_DOMAIN}"
+    - "obsidian-couchdb.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters: []
+      backendRefs:
+        - name: obsidian-couchdb
+          port: 5984
