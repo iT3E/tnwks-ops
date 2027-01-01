@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.862.0 - 2027-01-01
+
+### Added
+
+* GitHub: the rulesets, the environments and the release App variable of the public repository tnwks-ski-planner
+
 ## v2.861.0 - 2027-01-01
 
 ### Changed
