@@ -3531,11 +3531,13 @@ default id, so the exit path starts from the household copy, not from it.
 
 ### Known limits after the move
 
-- **The memory search of finance covers its share** since the switch of effort
-  0017: the share is its workspace, and the root entry of its corpus is
-  `**/*.md`. The seed at `/home/node/data/vault-finance` is not in the corpus
-  any more. The household pod mounts the three shares, so it no longer starts
-  while the NFS server is away.
+- **The memory search of finance does not cover new notes of its share.**
+  The agents of the household mount no NFS share in mode mirror. Finance reads and writes its
+  share through `fin_vault` only. Its memory search covers its notes and the
+  vault seed that the hand-over copies to `/home/node/data/vault-finance`;
+  a note that finance writes to the share after the move is not in memory
+  search until a later step brings it in. `fin_vault__search_files` finds
+  it by name.
 
 ## The cutover of the finance agent
 
