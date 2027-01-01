@@ -52,7 +52,7 @@ data:
   # ingress, ServiceMonitors on for kube-prometheus-stack scrape.
   CNI: "cilium"
   # renovate: datasource=helm depName=cilium registryUrl=https://helm.cilium.io
-  CILIUM_VERSION: "1.20.5"
+  CILIUM_VERSION: "1.20.6"
   CILIUM_HUBBLE_UI_INGRESS_ENABLED: "true"
   CILIUM_SERVICEMONITOR_ENABLED: "true"
 
