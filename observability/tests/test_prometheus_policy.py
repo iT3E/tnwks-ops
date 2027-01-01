@@ -84,6 +84,7 @@ def test_each_reader_has_its_port_and_its_requests_and_no_other():
         (HERE, "monitoring", "prometheus-rule-check"): {"9090": READ_API},
         (HERE, "monitoring", "ui"): {"9090": READ_API},
         (HERE, "networking", "ingress-nginx-internal"): {"9090": READ_API},
+        (HERE, "networking", "proxy"): {"9090": READ_API},
         (HERE, "monitoring", "kube-prometheus-stack-prometheus"): {
             "9090": READ_API, "8080": None, "10902": None},
         (HERE, "monitoring", "alloy"): {"9090": [("POST", "/api/v1/otlp/v1/metrics")]},
@@ -201,6 +202,8 @@ READERS = {
     "kubernetes/apps/monitoring/observability-evidence/app/config/inventory.json": "the evidence of the other site",
     "kubernetes/apps/security/api-checks/app/cronjob.yaml": "the bridge (world or a node)",
     "kubernetes/apps/monitoring/kube-prometheus-stack/app/helmrelease.yaml": "the bridge, and the ingress",
+    "kubernetes/apps/monitoring/kube-prometheus-stack/app/routes/kube-prometheus-stack-prometheus/httproute.yaml":
+        "the proxies of the internal Gateway",
     "kubernetes/clusters/wsl-02/apps/kustomization.yaml": "the bridge (world or a node)",
     "kubernetes/apps/monitoring/thanos-metrics/app/services.yaml": "the global Services, and Thanos Query",
     "kubernetes/apps/monitoring/thanos-metrics/app/helmrelease.yaml": "Thanos Query",

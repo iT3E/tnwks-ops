@@ -9,7 +9,8 @@
 #     (helmrelease.yaml, service.annotations), and the Ingresses go through it
 #     (service-upstream), so the ingress of the other site reaches this pod
 #     over the mesh. The UI host and the kiosk host (ingress-embed.yaml)
-#     both arrive this way;
+#     both arrive this way, and so do their routes (routes/) through the
+#     proxies of the internal Gateway;
 #   - Prometheus of this site, for the scrape of the ServiceMonitor;
 #   - the observability evidence of this site, for the health page
 #     (observability/inventory.py, PROBES). Only the site that runs Grafana
@@ -51,12 +52,26 @@ spec:
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The internal ingress of the other site, over the mesh.
         - matchLabels:
             io.kubernetes.pod.namespace: networking
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+        # The proxies of the internal Gateway of the other site, over the mesh.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
             io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
         # Prometheus of this site: the scrape.
         - matchLabels:

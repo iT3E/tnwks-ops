@@ -1,0 +1,18 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: pyrra
+spec:
+  hostnames:
+    - "pyrra.${INTERNAL_DOMAIN}"
+    - "pyrra.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters: []
+      backendRefs:
+        - name: pyrra-ui
+          port: 9099

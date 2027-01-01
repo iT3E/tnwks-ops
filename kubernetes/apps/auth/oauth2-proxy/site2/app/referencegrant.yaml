@@ -11,6 +11,9 @@ spec:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: agents-lab
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: monitoring
   to:
     - group: ""
       kind: Service

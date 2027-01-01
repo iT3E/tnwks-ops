@@ -5,6 +5,7 @@ namespace: monitoring
 resources:
   - ./secrets.sops.yaml
   - ./helmrelease.yaml
+  - ./routes/alertmanager
 configMapGenerator:
   - name: alertmanager-configmap
     files:

@@ -11,6 +11,7 @@ resources:
   - ./secrets.sops.yaml
   - ./wazuh-webhook-service.yaml
   - ../../../../apps/monitoring/alertmanager/app/helmrelease.yaml
+  - ../../../../apps/monitoring/alertmanager/app/routes/alertmanager
 configMapGenerator:
   - name: alertmanager-configmap
     files:

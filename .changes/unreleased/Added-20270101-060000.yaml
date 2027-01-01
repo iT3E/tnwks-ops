@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The routes of the internal Gateway for
+  Alertmanager, the blackbox exporter, Grafana, Prometheus and Pyrra,
+  next to the Ingresses.
+time: 2027-01-01T06:00:00.000000000Z

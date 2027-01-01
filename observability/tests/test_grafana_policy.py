@@ -107,7 +107,8 @@ def test_each_selector_names_its_cluster_and_only_the_ingress_comes_from_the_oth
             assert labels["io.cilium.k8s.policy.cluster"] in ("${CLUSTER_NAME}", "${PEER_CLUSTER_NAME}")
             assert "io.kubernetes.pod.namespace" in labels and "app.kubernetes.io/name" in labels
             if labels["io.cilium.k8s.policy.cluster"] == "${PEER_CLUSTER_NAME}":
-                assert labels["app.kubernetes.io/instance"] == "ingress-nginx-internal"
+                assert (labels.get("app.kubernetes.io/instance") == "ingress-nginx-internal"
+                        or labels.get("gateway.envoyproxy.io/owning-gateway-name") == "internal")
 
 
 def test_the_ingress_of_the_other_site_reaches_grafana_through_its_global_service():

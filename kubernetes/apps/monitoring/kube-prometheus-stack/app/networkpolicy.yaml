@@ -8,8 +8,9 @@
 #
 # The readers, from the flow log of Cilium (Hubble, both sites, 2026-11-20)
 # and from git:
-#   9090, the query port: Grafana and the Pyrra UI and the internal ingress of
-#     this site; Grafana and the observability evidence of the other site,
+#   9090, the query port: Grafana and the Pyrra UI, the internal ingress and
+#     the proxies of the internal Gateway of this site;
+#     Grafana and the observability evidence of the other site,
 #     over the mesh; the Prometheus and the API checks of the other site,
 #     through its LAN bridge (they arrive as world or as a node: the
 #     LoadBalancer of prometheus-peer.yaml keeps the address of the bridge
@@ -86,6 +87,13 @@ spec:
             io.kubernetes.pod.namespace: networking
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The daily check of this rule (rule-check.yaml): labels of its own,
         # in this block, so it gets the requests of Grafana.
