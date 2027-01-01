@@ -18,7 +18,7 @@ import pytest
 from edge_routes import NGINX, ROOT, SITES, classlist
 
 # The namespaces whose internal Ingresses have no route yet.
-WAITING = {"networking", "ski-dev"}
+WAITING = {"ski-dev"}
 KINDS = ("Ingress", "HelmRelease", "Service", "HTTPRoute", "SecurityPolicy", "BackendTrafficPolicy", "BackendTLSPolicy",
          "ReferenceGrant", "NetworkPolicy", "CiliumNetworkPolicy")
 # The route folders of the apps. A test route of the Gateway itself is in none.

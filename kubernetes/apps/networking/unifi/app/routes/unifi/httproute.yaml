@@ -1,0 +1,23 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: unifi
+  annotations:
+    # The ConfigMap with the certificate of the app, and the name in it. The
+    # name here is none yet, so the Gateway sends the app no request.
+    edge.home.arpa/backend-ca: unifi-certificate
+    edge.home.arpa/backend-host: unifi.invalid
+spec:
+  hostnames:
+    - "unifi.${INTERNAL_DOMAIN}"
+    - "unifi.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters: []
+      backendRefs:
+        - name: unifi
+          port: 8443

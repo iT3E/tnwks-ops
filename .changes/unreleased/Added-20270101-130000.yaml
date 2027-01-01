@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The routes of the internal Gateway for
+  the UniFi controller,
+  next to the Ingresses.
+time: 2027-01-01T13:00:00.000000000Z

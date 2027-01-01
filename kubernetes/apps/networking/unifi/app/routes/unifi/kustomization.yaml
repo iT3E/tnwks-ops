@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./httproute.yaml
+components:
+  - ../../../../../../components/edge-route/signed-in
+  - ../../../../../../components/edge-route/https-backend
+  - ../../../../../../components/edge-route/internal
+patches:
+  # The certificate is in a ConfigMap, and not in a Secret of cert-manager.
+  - target:
+      kind: BackendTLSPolicy
+    patch: |-
+      - op: replace
+        path: /spec/validation/caCertificateRefs/0/kind
+        value: ConfigMap
