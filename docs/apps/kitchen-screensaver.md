@@ -202,8 +202,8 @@ python3 -m unittest discover -s tests      # fakes for Home Assistant and Immich
 
 To look at it like the display does, run `src/server.py` on a workstation
 with the credentials from `kitchen-screensaver.env` and
-`HASS_URL=https://hass.internal.tnwks.us`,
-`IMMICH_URL=https://immich.internal.tnwks.us`, `PORT=8765`, and render
+`HASS_URL=https://hass.tnwks.us`,
+`IMMICH_URL=https://immich.tnwks.us`, `PORT=8765`, and render
 `http://localhost:8765/?authsecret=<secret>` at a 720x1280 viewport
 (Playwright: intercept `/api/info` and `/api/photos` to try themes,
 calendars and photo mixes; `page.clock.set_fixed_time` for a date).

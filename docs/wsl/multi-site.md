@@ -563,7 +563,9 @@ The pull request with the entry has a `plan-gate.toml` in the MikroTik root for
 the new records and the order of the records. Read the plan of the root there:
 additions under `apex_` keys and that order only. After the apply, another pull
 request adds the app to `APEX_PROBES` in `observability/inventory.py`, so its
-probe asks the apex name.
+probe asks the apex name. Each config that calls the internal host of the app
+moves to the apex host too: `observability/tests/test_internal_host_callers.py`
+fails for one that does not, and lists the named exceptions.
 
 The default certificate of the internal controller (WS4) has the name set of
 option A of the Design Doc of effort 0016 (section 5.1.1) on both sites. The

@@ -229,7 +229,7 @@ spec:
               # just log straight back in. End the Cognito session, which then
               # clears the oauth2-proxy cookie (same as Grafana).
               - name: CUSTOM_LOGOUT_URL
-                value: "https://auth.${SECRET_DOMAIN}/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${INTERNAL_DOMAIN}%2Foauth2%2Fsign_out"
+                value: "https://auth.${SECRET_DOMAIN}/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${SECRET_DOMAIN}%2Foauth2%2Fsign_out"
               - name: MAIL_MAILER
                 value: "log"
             probes:

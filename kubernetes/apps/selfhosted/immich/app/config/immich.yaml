@@ -6,7 +6,7 @@
 # immich-secret by the render-config init container at pod start, so the
 # secret never sits in this ConfigMap.
 server:
-  externalDomain: "https://immich.${INTERNAL_DOMAIN}"
+  externalDomain: "https://immich.${SECRET_DOMAIN}"
   # Hide the user list from the share dialog's search for non-admins.
   publicUsers: false
 oauth:
@@ -28,11 +28,11 @@ oauth:
   # first OAuth login links to it.
   autoRegister: false
   # Cognito's /logout only redirects to a logout_uri registered on the client.
-  endSessionEndpoint: "https://auth.tnwks.us/logout?client_id=__OAUTH_CLIENT_ID__&logout_uri=https%3A%2F%2Fimmich.${INTERNAL_DOMAIN}%2Fauth%2Flogin"
+  endSessionEndpoint: "https://auth.tnwks.us/logout?client_id=__OAUTH_CLIENT_ID__&logout_uri=https%3A%2F%2Fimmich.${SECRET_DOMAIN}%2Fauth%2Flogin"
   # The mobile app's app.immich:/// redirect isn't a URI Cognito accepts, so
   # the app goes through Immich's https redirect page.
   mobileOverrideEnabled: true
-  mobileRedirectUri: "https://immich.${INTERNAL_DOMAIN}/api/oauth/mobile-redirect"
+  mobileRedirectUri: "https://immich.${SECRET_DOMAIN}/api/oauth/mobile-redirect"
 passwordLogin:
   # Break-glass admin (~/.openclaw/credentials/immich-admin.env on the
   # workstation) and the screensaver service account.

@@ -210,7 +210,7 @@ READERS = {
 }
 NAMES = re.compile(r"kube-prometheus-stack-prometheus[.:]|prometheus-operated|prometheus-homelab-wsl|"
                    r"prometheus-\$\{(PEER_)?CLUSTER_NAME\}|PEER_WINDOWS_HOST_ADDR\}:9090|"
-                   r"thanos-sidecar-\$\{|prometheus\.\$\{INTERNAL_DOMAIN\}")
+                   r"thanos-sidecar-\$\{|prometheus\.\$\{(INTERNAL|SECRET)_DOMAIN\}")
 
 
 def test_each_reader_of_prometheus_in_git_is_in_the_rule():
