@@ -664,16 +664,18 @@ locals {
 
     # Public since 2026-12-31.
     tnwks-finance-sync = {
-      visibility  = "public"
-      description = "Simplifi to Firefly III sync and Amazon order enrichment jobs (container image)"
-      has_wiki    = false
+      visibility            = "public"
+      description           = "Simplifi to Firefly III sync and Amazon order enrichment jobs (container image)"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
     }
 
     # Public since 2026-12-31.
     tnwks-packing-api = {
-      visibility  = "public"
-      description = "Tiny Go API backing the editable, synced Van Trip packing list (sites.tnwks.us)"
-      has_wiki    = false
+      visibility            = "public"
+      description           = "Tiny Go API backing the editable, synced Van Trip packing list (sites.tnwks.us)"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
     }
 
     tnwks-sites = {
