@@ -605,6 +605,36 @@ class TerraformPlan(unittest.TestCase):
         self.assertTrue(runs("ci.yaml", "changes", pr_event(APP), {"trust": done("failure")}))
 
 
+class TerraformApply(Sandbox):
+    """terraform.yaml (called by deploy.yaml): a root that the owner applies
+    (owner_applied, effort 0023) plans and gets no apply job."""
+
+    W = "terraform.yaml"
+    MEMBERS = [{"root": "prod/a", "backend": "local", "apply_role": "a-apply"},
+               {"root": "prod/b", "backend": "local", "owner_applied": True},
+               {"root": "bootstrap/c", "backend": "state-admin"}]
+
+    @unittest.skipUnless(shutil.which("jq") or os.environ.get("CI"), "no jq")
+    def test_the_roots_step_leaves_the_owners_root_out_of_the_apply(self):
+        r = self.run_step(self.W, "Roots with backend local", self.base, ROOTS=json.dumps(self.MEMBERS))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = {k: [m["root"] for m in json.loads(v)] for k, v in self.outputs().items()}
+        self.assertEqual(out, {"roots": ["prod/a", "prod/b"], "apply": ["prod/a"]})
+        self.assertIn("Plan only: prod/b", r.stdout)
+
+    def test_the_apply_job_reads_the_apply_list_alone(self):
+        apply = job(self.W, "apply")
+        self.assertIn("fromJSON(needs.roots.outputs.apply)", apply)
+        self.assertNotIn("needs.roots.outputs.local", apply)
+        for name in ("plan", "plan-approval", "drift"):
+            self.assertNotIn("needs.roots.outputs.apply", job(self.W, name), name)
+
+    def test_no_apply_job_when_only_the_owners_root_changed(self):
+        ctx = dict(push_event(), inputs={"mode": "apply"})
+        self.assertFalse(runs(self.W, "apply", ctx, {"roots": done(local='[{"root": "prod/b"}]', apply="[]")}))
+        self.assertTrue(runs(self.W, "apply", ctx, {"roots": done(local='[{"root": "prod/a"}]', apply='[{"root": "prod/a"}]')}))
+
+
 class EdgeosPlan(unittest.TestCase):
     def test_the_owner_alone_plans(self):
         W = "edgeos-plan.yaml"

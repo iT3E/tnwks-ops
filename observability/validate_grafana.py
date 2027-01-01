@@ -49,7 +49,8 @@ def main():
     assert meta["version"] == release["spec"]["chart"]["spec"]["version"], meta["version"]
     remediation = release["spec"]["upgrade"]["remediation"]
     assert remediation["retries"] == 0 and not remediation["remediateLastFailure"]
-    params = {"STORAGE_CLASS_DEFAULT": "local-path", "INTERNAL_DOMAIN": "example.invalid",
+    params = {"STORAGE_CLASS_DEFAULT": "local-path", "INTERNAL_DOMAIN": "internal.example.invalid",
+              "SECRET_DOMAIN": "example.invalid",
               "OAUTH2_PROXY_CLIENT_ID": "fixture", "CLUSTER_NAME": "homelab-wsl"}
     values = re.sub(r"\$\{([A-Z_0-9]+)(?::=([^}]+))?\}",
                     lambda match: match[2] if match[2] is not None else params[match[1]],

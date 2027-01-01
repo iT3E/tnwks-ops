@@ -690,7 +690,7 @@ homelab-wsl lists it next to `agents/`.
   DNS proxy.
 - **Pod:** one replica, the `restricted` settings, a read-only root file
   system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
-  memory limit of 4 GiB for at most 16 live conversations
+  memory limit of 4 GiB for at most 24 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
 - **Secrets**, one for each value: `model-bridge-oauth` with
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
@@ -726,6 +726,17 @@ turns two kinds of line into series:
 | `plan_limit`, one for each window | `homelab_model_bridge_plan_utilization_ratio` (the share used, 1 is the limit), `homelab_model_bridge_plan_reset_timestamp_seconds`, `homelab_model_bridge_plan_status` (0 `allowed`, 1 `allowed_warning`, 2 `rejected`), `homelab_model_bridge_plan_observed_timestamp_seconds` (the time of the line) | `window` |
 | `call` with an answer | `homelab_model_bridge_tokens_total`, a counter | `domain`, `model`, `token` (`input`, `output`, `cache_read`, `cache_write`) |
 
+- **How each call was served.** The label `mode` of
+  `homelab_model_bridge_calls_total` and
+  `homelab_model_bridge_cache_write_tokens_total` (labels `domain` and
+  `mode`) is `matched` (the call went on in a live conversation), `new`,
+  or `rebuilt`: the live conversation was gone or no longer fitted, so the
+  whole context was written to the cache again. A rebuild is the most
+  expensive kind of call. The source `mode_zero` holds these series at 0;
+  they are at most 48 more.
+- **The board AI Usage** shows the use by trust domain, tool, conversation and
+  run; the board AI shows the health. The id of a conversation is only in the
+  log lines, never a metric label, so those panels read Loki.
 - **One plan, so no domain on the plan series.** The newest `plan_limit`
   line of any trust domain sets the value of its window. The domain of the
   line stays in Loki.
@@ -845,10 +856,10 @@ keeping.
   while a value is empty or `pending`.
 - **The edge proxy lab.** `lab/edge-lab/` is a one-shot test of an edge proxy
   with an external sign-in check, on made-up users, groups and hosts. It shares
-  only the namespace with the gateway: one Job per proxy
-  (`edge-lab-envoy-gateway`, and `edge-lab-ingress-nginx` as the control), each
-  with a private etcd and kube-apiserver, oauth2-proxy with its sessions in
-  Valkey, a fake issuer, an echo app and the test in one pod. The steps and
+  only the namespace with the gateway: one Job
+  (`edge-lab-envoy-gateway`), with a private etcd and kube-apiserver,
+  oauth2-proxy with its sessions in Valkey, a fake issuer, an echo app and the
+  test in one pod. The steps and
   their pass rules are at the top of `app/scripts/harness.py`. The pod has no
   token of the cluster, no volume that stays and no network rule of its own.
   Its containers share their processes, so that the test can read their memory
@@ -860,8 +871,13 @@ keeping.
   `ERROR`, or no last line, says that the test itself failed, and nothing
   about the proxy, unless its detail says that the proxy itself died. The
   pod stays 30 minutes after the end, for the logs of its other containers.
-  A change of its files runs it again. To remove it, revert the pull request:
-  the generated class lists hold its entry too.
+  A change of its files or of an image runs it again. It is the upgrade test
+  of Envoy Gateway, and its control is the last run of the version that is
+  live. An upgrade takes two runs: first the new CRDs (`app/crds/build.py`) with
+  the live version, then the new CRDs with the new version. Only a run with
+  exactly these inputs counts. To remove the lab, delete the folder and its
+  line in `lab/kustomization.yaml`, and run `classlist.py write`: the generated
+  class lists hold its entry too.
 - **Read access.** The read servers of infra at site 2 read `agents-lab`
   (`infra/site2/read-access/app/lab-read.yaml`: the role view and the Cilium
   read) with no patch right, so the lab runs only as git says.

@@ -66,6 +66,13 @@ party's 0.x minor or major still gets `impact/high`.
 
 **The agent image opens at once but waits for the owner.** `ghcr.io/it3e/tnwks-agent-image` runs the gateways of both agents, so a merge restarts them, and an OpenClaw release can need a step by hand. Its rule (after the one of our own images in `autoMerge.json5`) keeps the any-time schedule but turns automerge off: the PR opens when a release is cut, CI runs, and the owner merges it when he is ready. It carries no `impact/*` label, so the Owner label check passes at once. `prConcurrentLimit` counts it like any other PR, so while every slot is taken it waits on the Dependency Dashboard, first in the queue after cloudflared (`prPriority: 5`). Renovate updates the deployments and the restore-test check jobs of both agents in one PR; the pin in `docs/apps/agent-scratch-share-runbook.md` is not a manifest, so it follows by hand.
 
+**The live site of the ski planner waits for a merge by hand.** A release of
+`ghcr.io/it3e/tnwks-ski-planner` gives two pull requests: the one for the dev site
+(`kubernetes/apps/ski-dev`) automerges, and the one for
+`kubernetes/apps/ski-planner` does not. The last rule in `autoMerge.json5` gives the
+second one a branch prefix and a title of its own, so they never share a pull
+request ([ski-dev.md](../apps/ski-dev.md)).
+
 One of our own images is pinned in JSON: the OpenShell sandbox image of
 infra (`ghcr.io/it3e/tnwks-sandbox-image`), at
 `plugins.entries.openshell.config.from` of its `openclaw.json`. JSON takes
@@ -80,8 +87,8 @@ runs commands on a host for the main agent, and each of its releases
 carries a new upstream release of the SSH MCP server. So it is treated as
 the other MCP servers are: its update opens 7 days after the release at the
 earliest (`.github/renovate.json5`), at the base schedule, with
-`impact/high` and no automerge. Its rule is the last one in
-`autoMerge.json5`, after the rule of our own images, so it wins. A
+`impact/high` and no automerge. Its rule in `autoMerge.json5` comes
+after the rule of our own images, so it wins. A
 security release of it has no fast path, because Renovate finds no advisory
 for a container image: a person forces it from the dashboard ("Pending
 Status Checks") or moves the pin by hand.

@@ -411,5 +411,21 @@
       enabled: false,
       automerge: false,
     },
+    // ------------------------------------- the live site of the ski planner
+    {
+      // A release of the ski planner reaches the dev site first
+      // (kubernetes/apps/ski-dev), by the rule of our own images. The live site
+      // gets a pull request of its own, with a branch of its own, that waits
+      // for a merge by hand (docs/apps/ski-dev.md). The path is the whole
+      // folder, so an image that is added there later waits too. It comes after
+      // the rule of our own images, so it wins over it.
+      description: "The live site of the ski planner: a pull request of its own, merged by hand after dev",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/it3e/tnwks-ski-planner"],
+      matchFileNames: ["kubernetes/apps/ski-planner/**"],
+      additionalBranchPrefix: "live-",
+      commitMessageSuffix: "(live site)",
+      automerge: false,
+    },
   ],
 }

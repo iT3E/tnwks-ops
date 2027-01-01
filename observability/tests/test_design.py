@@ -46,6 +46,10 @@ def test_table_values_are_named_and_formatted_on_their_own_column():
                 f"{panel.per_site}\\k8s_cluster": LABELS[panel.per_site]}, panel.title
             assert {"id": "byType", "options": "number"} in [o["matcher"] for o in config["overrides"]], panel.title
             continue
+        if panel.logs:
+            # Loki answers a frame for each series: its labels become columns, then one table.
+            assert [t["group"] for t in transformations[:3]] == ["labelsToFields", "merge", "organize"], panel.title
+            transformations = transformations[2:]
         organize = transformations[0]["spec"]["options"]
         header = value_header(panel)
         if header is None:
@@ -151,3 +155,16 @@ def test_a_third_site_is_one_more_entry(monkeypatch):
     colours = {o["matcher"]["options"]: o["properties"][0]["value"]["fixedColor"]
                for o in graph["vizConfig"]["spec"]["fieldConfig"]["overrides"]}
     assert colours[third] == "#c2620a"
+
+
+def test_a_log_panel_asks_loki_and_every_other_panel_asks_prometheus():
+    seen = 0
+    for board, panel, spec in panels():
+        query = spec["data"]["spec"]["queries"][0]["spec"]["query"]
+        assert query["group"] == ("loki" if panel.logs else "prometheus"), panel.title
+        if panel.logs:
+            seen += 1
+            assert query["datasource"]["name"] == "loki", panel.title
+            assert query["spec"]["queryType"] == ("instant" if panel.kind in ("stat", "table") else "range"), panel.title
+            assert not board.kiosk, panel.title
+    assert seen >= 2

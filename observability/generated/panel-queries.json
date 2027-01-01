@@ -1331,7 +1331,7 @@
     "dashboard": "tnwks-ai",
     "tab": "Parts",
     "title": "AI alerts firing",
-    "expr": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
+    "expr": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentToolCallsFailing|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|ModelPlanPaceHigh|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
     "unit": "short",
     "kiosk": false
   },
@@ -1554,22 +1554,6 @@
   {
     "dashboard": "tnwks-ai",
     "tab": "Limits and security",
-    "title": "Five hour window used",
-    "expr": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"five_hour\"})",
-    "unit": "percentunit",
-    "kiosk": false
-  },
-  {
-    "dashboard": "tnwks-ai",
-    "tab": "Limits and security",
-    "title": "Five hour window resets in",
-    "expr": "max(homelab:ai_plan_reset_timestamp_seconds{k8s_cluster=~\"$cluster\",window=\"five_hour\"}) - time()",
-    "unit": "s",
-    "kiosk": false
-  },
-  {
-    "dashboard": "tnwks-ai",
-    "tab": "Limits and security",
     "title": "Week used",
     "expr": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"seven_day\"})",
     "unit": "percentunit",
@@ -1646,6 +1630,227 @@
     "expr": "max by (k8s_cluster, policy) (max_over_time(apiserver_validating_admission_policy_check_total{k8s_cluster=~\"$cluster\",policy=\"agents-backup-mover-configmaps\",enforcement_action=\"deny\"}[$__range])) > 0",
     "unit": "short",
     "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Week on pace for",
+    "expr": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"seven_day\"}) / clamp_min(1 - (max(homelab:ai_plan_reset_timestamp_seconds{k8s_cluster=~\"$cluster\",window=\"seven_day\"}) - time()) / 604800, 0.05)",
+    "unit": "percentunit",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Input written by rebuilds",
+    "expr": "sum(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\",mode=\"rebuilt\"}[$__range])) / (sum(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\"}[$__range])) > 0)",
+    "unit": "percentunit",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Weighted tokens by trust domain",
+    "expr": "sort_desc(1 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"input\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 1.25 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_write\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 0.1 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_read\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 5 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"output\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Model tokens in the range",
+    "expr": "sum by (k8s_cluster, trust_domain, token) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "New context written",
+    "expr": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=~\"input|cache_write\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Context read again",
+    "expr": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_read\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Output written",
+    "expr": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"output\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Context of a model call",
+    "expr": "sum by (k8s_cluster, api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\"}[1h])) / (sum by (k8s_cluster, api_key_alias) (increase(litellm_proxy_total_requests_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\"}[1h])) > 0)",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Calls by conversation mode",
+    "expr": "sum by (k8s_cluster, trust_domain, mode) (label_replace(increase(homelab_model_bridge_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Cache writes by conversation mode",
+    "expr": "sum by (k8s_cluster, trust_domain, mode) (label_replace(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "title": "Tokens by agent and channel",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_agent, openclaw_channel) (label_replace(increase(openclaw_tokens_total{k8s_cluster=~\"$cluster\",openclaw_token=\"total\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Model calls of the workflow agents",
+    "expr": "sum(increase(litellm_proxy_total_requests_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range]))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Tokens of the workflow agents",
+    "expr": "sum(increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range])) + sum(increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range]))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Workflow tokens by agent",
+    "expr": "sum by (agent) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"total_tokens\" | unwrap n | __error__=\"\" [$__range]))",
+    "unit": "short",
+    "kiosk": false,
+    "logs": true
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Workflow model calls by agent",
+    "expr": "sum by (agent) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"model_calls\" | unwrap n | __error__=\"\" [$__range]))",
+    "unit": "short",
+    "kiosk": false,
+    "logs": true
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Runs with the most tokens",
+    "expr": "topk(15, sum by (agent, run) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"total_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "kiosk": false,
+    "logs": true
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Workflow tokens by kind",
+    "expr": "sum by (k8s_cluster, token) (increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",domain=\"workflows\"}[$__range])) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Workflow tokens per day",
+    "expr": "sum by (k8s_cluster, api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[1d])) + sum by (k8s_cluster, api_key_alias) (increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[1d]))",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "title": "Slowest kept runs",
+    "expr": "topk(10, max by (k8s_cluster, job_name) (kube_job_status_completion_time{k8s_cluster=~\"$cluster\",namespace=\"agents-workflows\",job_name=~\"run-.+\"} - kube_job_status_start_time{k8s_cluster=~\"$cluster\",namespace=\"agents-workflows\",job_name=~\"run-.+\"}))",
+    "unit": "s",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Calls by tool",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Failed calls by tool and reason",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_tool, openclaw_tool_failure) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\",openclaw_tool_failure!=\"\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Tool calls over time",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Share of tool calls that failed",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\",openclaw_tool_failure!=\"\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) / (sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0)",
+    "unit": "percentunit",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Mean time of a tool call",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_time_milliseconds_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) / (sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0)",
+    "unit": "ms",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "title": "Sandbox commands by outcome",
+    "expr": "sum by (k8s_cluster, trust_domain, openclaw_exec_target, openclaw_outcome) (label_replace(increase(openclaw_exec_duration_ms_milliseconds_count{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Conversations",
+    "title": "Conversations with the most new context",
+    "expr": "topk(15, sum by (domain, conversation) (sum_over_time({namespace=\"ai\",app=\"model-bridge\"} |= \"cache_write_tokens\" | json m=\"message\" | line_format \"{{.m}}\" | json domain=\"domain\", conversation=\"conversation\", n=\"cache_write_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "kiosk": false,
+    "logs": true
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Conversations",
+    "title": "Conversations with the most output",
+    "expr": "topk(15, sum by (domain, conversation) (sum_over_time({namespace=\"ai\",app=\"model-bridge\"} |= \"cache_write_tokens\" | json m=\"message\" | line_format \"{{.m}}\" | json domain=\"domain\", conversation=\"conversation\", n=\"output_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "kiosk": false,
+    "logs": true
   },
   {
     "dashboard": "tnwks-home",

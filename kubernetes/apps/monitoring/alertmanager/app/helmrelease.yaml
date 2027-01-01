@@ -36,14 +36,15 @@ spec:
           alertmanager:
             image:
               repository: quay.io/prometheus/alertmanager
-              tag: v0.35.0
+              tag: v0.35.1
             # The image's own two arguments, plus the URL people reach it on:
             # notifications link back to it, and telegram.tmpl derives
-            # Grafana's address from it for alerts without a dashboard_url.
+            # Grafana's address from its domain for alerts without a
+            # dashboard_url.
             args:
               - --config.file=/etc/alertmanager/alertmanager.yml
               - --storage.path=/alertmanager
-              - --web.external-url=https://alertmanager.${INTERNAL_DOMAIN}
+              - --web.external-url=https://alertmanager.${SECRET_DOMAIN}
             resources:
               requests:
                 cpu: 11m
@@ -74,12 +75,15 @@ spec:
         className: nginx-internal
         hosts:
           - host: &host alertmanager.${INTERNAL_DOMAIN}
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: &apexHost alertmanager.${SECRET_DOMAIN}
+            paths: *paths
         tls:
           - hosts:
               - *host
+              - *apexHost

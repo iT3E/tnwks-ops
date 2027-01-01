@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ./coordinator.yaml
   - ./finance.yaml
+  - ./health.yaml

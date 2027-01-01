@@ -504,14 +504,19 @@ def network_records():
     }
 
 
-# The capacity plan of homelab-wsl-02: the room of one node container, what
+# The capacity plan of homelab-wsl-02: the room of two node containers, what
 # Loki takes in for its 90-day streams, and the drive under the WSL disk.
 #
-# The node container of worker 1 and its Docker memory limit, in GiB
-# (talos_clusters.wsl-02.memory_nodes in the Ansible inventory). No series
-# carries that limit, so it is stated again here.
-CAPACITY_NODE = "homelab-wsl-02-worker-1"
-CAPACITY_NODE_LIMIT_GIB = 22
+# The node containers of the two workers: the Docker memory limit in GiB
+# (memory_nodes of talos_clusters.wsl-02 in the Ansible inventory, else its
+# memory_workers), and the share of it that alerts. No series carries that
+# limit, so it is stated again here. Worker 2 is small and its working set
+# counts file pages: in the week to 2026-12-31 it was above 90% for 15 minutes
+# during 1,671 minutes and never above 95%, so 95% is its share.
+CAPACITY_NODES = {
+    "homelab-wsl-02-worker-1": (22, 0.9),
+    "homelab-wsl-02-worker-2": (13, 0.95),
+}
 # Loki there keeps a stream with the label security_stream for 90 days
 # (kubernetes/clusters/wsl-02/apps), and counts the bytes it takes in by
 # retention period, before compression. The plan for those streams, in the
@@ -605,15 +610,19 @@ def capacity_alerts():
         # The working set of the node's root cgroup, which is the node container
         # (a private cgroup namespace): what the kubelet reports for its node.
         {"alert": "NodeContainerMemoryNearLimit",
-         "expr": (f'max by (k8s_cluster, node) (node_memory_working_set_bytes{{node="{CAPACITY_NODE}"}})'
-                  f' > 0.9 * {CAPACITY_NODE_LIMIT_GIB} * 1024^3'),
+         "expr": " or ".join(f'max by (k8s_cluster, node) (node_memory_working_set_bytes{{node="{node}"}})'
+                             f' > {share} * {limit} * 1024^3' for node, (limit, share) in CAPACITY_NODES.items()),
          "for": "15m", "labels": {"severity": "warning"},
-         "annotations": {"summary": "{{ $labels.node }} is above 90% of the memory limit of its node container",
+         "annotations": {"summary": "{{ $labels.node }} is near the memory limit of its node container",
                          "dashboard_url": board("tnwks-kubernetes"),
                          "runbook_url": security_runbook("NodeContainerMemoryNearLimit"),
-                         "description": (f"The node container has a memory limit of {CAPACITY_NODE_LIMIT_GIB} GiB. The scheduler does not see it,"
+                         "description": ("The node container has a memory limit: "
+                                         + ", ".join(f"{limit} GiB on {node} (alert above {share:.0%})"
+                                                     for node, (limit, share) in CAPACITY_NODES.items())
+                                         + ". The scheduler does not see it,"
                                          " because the node reports the memory of the whole WSL VM. Find the largest pods of the node,"
-                                         " and move or shrink one. The limit is memory_nodes of talos_clusters in the Ansible inventory.")}},
+                                         " and move or shrink one. The limits are memory_nodes and memory_workers of talos_clusters"
+                                         " in the Ansible inventory.")}},
         # The same figure for the nodes of homelab-wsl, scraped there
         # (kubernetes/clusters/wsl/apps). Like the control plane's, the
         # working set of a worker counts active file pages (the data files of
@@ -3089,19 +3098,24 @@ def capacity_fixtures():
                 "values": f"{size}+0x80"}
 
     return [
-        {"name": "a node container past 90% of its memory limit alerts; another node at the same figure does not", "interval": "1m",
-         "input_series": [
-             # 92% of the limit.
-             node(CAPACITY_NODE, int(0.92 * CAPACITY_NODE_LIMIT_GIB * gib)),
-             # A node with no limit of its own here.
-             node("homelab-wsl-02-worker-2", int(0.92 * CAPACITY_NODE_LIMIT_GIB * gib)),
-         ], "alert_rule_test": [
-             {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "10m", "exp_alerts": []},
-             {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "20m", "exp_alerts": [
-                 expected("NodeContainerMemoryNearLimit", node=CAPACITY_NODE)]},
+        *({"name": f"{name} past {share:.0%} of its memory limit alerts; a node with no limit here at the same figure does not",
+           "interval": "1m",
+           "input_series": [
+               node(name, int((share + 0.01) * limit * gib)),
+               node("homelab-wsl-02-controlplane-1", int((share + 0.01) * limit * gib)),
+           ], "alert_rule_test": [
+               {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "10m", "exp_alerts": []},
+               {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "20m", "exp_alerts": [
+                   expected("NodeContainerMemoryNearLimit", node=name)]},
+           ]} for name, (limit, share) in CAPACITY_NODES.items()),
+        {"name": "node containers just below their share of the memory limit do not alert", "interval": "1m",
+         "input_series": [node(name, int((share - 0.01) * limit * gib))
+                          for name, (limit, share) in CAPACITY_NODES.items()],
+         "alert_rule_test": [
+             {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "20m", "exp_alerts": []},
          ]},
-        {"name": "a node container at 89% of its memory limit does not alert", "interval": "1m",
-         "input_series": [node(CAPACITY_NODE, int(0.89 * CAPACITY_NODE_LIMIT_GIB * gib))],
+        {"name": "worker 1 at the limit of worker 2 does not alert: each node has its own limit", "interval": "1m",
+         "input_series": [node("homelab-wsl-02-worker-1", int(CAPACITY_NODES["homelab-wsl-02-worker-2"][0] * gib))],
          "alert_rule_test": [
              {"alertname": "NodeContainerMemoryNearLimit", "eval_time": "20m", "exp_alerts": []},
          ]},

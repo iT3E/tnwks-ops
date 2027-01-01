@@ -31,7 +31,7 @@ spec:
     snapshotRef:
       # A Succeeded snapshot of the policy workspace-coordinator, by
       # name. The same name is SNAPSHOT in ../check/coordinator.yaml.
-      name: workspace-coordinator-SET-ME
+      name: workspace-coordinator-20261230102700
   target:
     pvcRef:
       name: workspace-coordinator-restore-test

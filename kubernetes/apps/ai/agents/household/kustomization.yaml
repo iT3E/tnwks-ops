@@ -53,9 +53,12 @@ resources:
   # 0017 WS4): openclaw-household-pg, in this namespace. No gateway uses it
   # before its port (phase 6); the way back is to remove this line.
   - ./db/ks.yaml
-  # The restore test of the notes of the coordinator and of finance
-  # (workspace-backup/restore-test/ks.yaml, effort 0017) is not listed: it is
-  # listed for one run only. It passed for both on 2026-12-28.
+  # The restore test of the shares of the coordinator, finance and health
+  # (workspace-backup/restore-test/ks.yaml, effort 0017). LISTED for one run,
+  # on the first nightly snapshots after the switch: out again after the
+  # result is read. It passed for the notes of the coordinator and of finance
+  # on 2026-12-28, before the switch.
+  - ./workspace-backup/restore-test/ks.yaml
   # The shares of the three agents (workspace-share/ks.yaml, effort 0017),
   # their nightly snapshots (workspace-backup/ks.yaml), and the one-shot read
   # only check before the switch (share-check/ks.yaml). No sandbox and no

@@ -42,6 +42,10 @@ spec:
         # /oauth2/callback. Both callbacks are registered on the Cognito app
         # client (see infrastructure/terraform/.../cognito.tf).
         upstreams = ["static://200"]
+        # No session gives a 401 at the path "/", with or without a query, and no
+        # redirect. Envoy Gateway asks for a session there. Each other path,
+        # /oauth2/auth included, answers as before.
+        api_routes = ["^/([?]|$)"]
         email_domains = ["*"]
         scope = "openid email profile"
         # Cognito puts group membership in `cognito:groups`, not oauth2-proxy's
@@ -110,11 +114,16 @@ spec:
         # buffer and surface as 502 to the browser. Bump both.
         nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
         nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
+      # Both entry hosts, with the default certificate of the controller. The
+      # second one is for the LAN, from its router record on (apex_apps in
+      # dns-sites.tf); ingress-public.yaml has the same host.
       hosts:
         - oauth2.${INTERNAL_DOMAIN}
+        - oauth2.${SECRET_DOMAIN}
       tls:
         - hosts:
             - oauth2.${INTERNAL_DOMAIN}
+            - oauth2.${SECRET_DOMAIN}
     resources:
       requests:
         cpu: 10m

@@ -307,6 +307,10 @@ Left alone on purpose:
   the family denylist in Terraform Cloud's state and need the CI runner's
   key as a recipient of `.github/privacy-terms.sops.yaml`. `task privacy:edit`
   copies a changed list to each of them (`bin/privacy-terms`, AGENTS.md).
+  A new repository gets its first copy from the Deploy job "Privacy terms":
+  add its name to `privacy-terms-repos.txt` of this root in the change that
+  adds the repository. The job copies this repository's own secret with this
+  root's token, and leaves a secret that is there alone.
   A public repository with the environment `privacy` (deployable from
   `main` and `v*` tags only) also gets the environment's own
   `PRIVACY_TERMS` from the same sync, which a job of another branch or of
@@ -339,7 +343,7 @@ The owner has to choose the token type. What this phase needs:
 | | Classic PAT | Fine-grained PAT |
 | --- | --- | --- |
 | Scopes or permissions | `repo` | Repository access: all repositories. Administration: read and write. Variables: read and write. Environments: read and write. Webhooks: read and write. Contents: read and write (an entry's `files`). Actions: read. Metadata: read |
-| Not needed | `workflow` (it pushes workflow files; this root writes none, only an entry's `files`), `delete_repo` | Secrets (this root manages none) |
+| Not needed | `workflow` (it pushes workflow files; this root writes none, only an entry's `files`), `delete_repo` | Secrets for Terraform (this root manages none), but the Deploy job "Privacy terms" needs Secrets: read and write |
 | Can it delete a repository? | No, without `delete_repo` | Yes: deleting a repository needs Administration write, which this root needs too |
 | Reach | Read and write to the code of every repository too | Only the permissions listed |
 
