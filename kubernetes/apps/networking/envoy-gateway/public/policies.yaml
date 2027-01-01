@@ -1,0 +1,85 @@
+---
+# Refuses each request. A route gets out of it only with a policy of its own.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: public
+  namespace: networking
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+  authorization:
+    defaultAction: Deny
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: public
+  namespace: networking
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+  tls:
+    minVersion: "1.2"
+    maxVersion: "1.3"
+  # The address of the client, from the pods of this cluster only (the
+  # tunnel).
+  clientIPDetection:
+    xForwardedFor:
+      trustedCIDRs:
+        - "${CLUSTER_CIDR}"
+  timeout:
+    http:
+      requestHeadersReceivedTimeout: 120s
+      idleTimeout: 120s
+      streamIdleTimeout: 120s
+  headers:
+    withUnderscoresAction: DropHeader
+    # Only the answer of the sign-in check sets these. Set-Cookie is here
+    # because a route hands on the cookie of that answer as a request header.
+    earlyRequestHeaders:
+      remove:
+        - Set-Cookie
+        - X-Auth-Request-User
+        - X-Auth-Request-Email
+        - X-Auth-Request-Groups
+        - X-Auth-Request-Preferred-Username
+        - X-Auth-Request-Access-Token
+        - X-Forwarded-User
+        - X-Forwarded-Email
+        - X-Forwarded-Groups
+        - X-Forwarded-Preferred-Username
+        - X-Forwarded-Access-Token
+        - Remote-User
+        - Remote-Name
+        - Remote-Email
+        - Remote-Groups
+    lateResponseHeaders:
+      set:
+        - name: Strict-Transport-Security
+          value: max-age=31449600; includeSubDomains
+---
+# A route with a policy of this kind of its own needs mergeType:
+# StrategicMerge, or it loses these settings.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: public
+  namespace: networking
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+  compressor:
+    - type: Brotli
+      brotli: {}
+  timeout:
+    http:
+      # No limit on the whole request, and 120 s with no activity.
+      requestTimeout: 0s
+      streamIdleTimeout: 120s
