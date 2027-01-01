@@ -201,6 +201,32 @@ jobs:
         working-directory: infrastructure/terraform/environments/${{ matrix.root }}
         run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --residuals plan-gate.toml --replace-output "$GITHUB_OUTPUT"
 
+      # Temporary, never merged: remove the lock that a cancelled plan of PR 3612
+      # left behind. Only a plan lock made while those two plans ran.
+      - name: Remove the leftover plan lock
+        if: matrix.root == 'prod/github'
+        run: |
+          w="$(mktemp -d)"
+          trap 'rm -rf "$w"' EXIT
+          url="https://tnwks-ops-terraform-state.s3.us-west-2.amazonaws.com/prod/github/terraform.tfstate.tflock"
+          cfg() { printf 'user = "%s:%s"\nheader = "x-amz-security-token: %s"\naws-sigv4 = "aws:amz:us-west-2:s3"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" "$AWS_SESSION_TOKEN"; }
+          code="$(curl -sS -K <(cfg) -D "$w/head" -o "$w/lock.json" -w '%{http_code}' "$url")"
+          if [ "$code" = 404 ]; then echo "No lock file: nothing to do"; exit 0; fi
+          if [ "$code" != 200 ]; then echo "::error::read of the lock file gave HTTP $code"; exit 1; fi
+          python3 -I - "$w/lock.json" <<'PY'
+          import json, sys
+          lock = json.load(open(sys.argv[1]))
+          made, op = lock["Created"][:19], lock["Operation"]
+          print("lock", lock["ID"], op, made)
+          if op != "OperationTypePlan" or not "2026-12-31T23:43:51" <= made <= "2026-12-31T23:47:22":
+              sys.exit("not the leftover lock: left in place")
+          PY
+          etag="$(sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$w/head" | tr -d '\r')"
+          [ -n "$etag" ] || { echo "::error::no ETag, left in place"; exit 1; }
+          code="$(curl -sS -K <(cfg) -X DELETE -H "If-Match: $etag" -o /dev/null -w '%{http_code}' "$url")"
+          echo "delete: HTTP $code"
+          [ "$code" = 204 ]
+
       - name: Plan
         id: tf
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
