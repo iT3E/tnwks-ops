@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The routes of the internal Gateway for
+  the Control UI of the lab,
+  next to the Ingresses.
+time: 2027-01-01T05:00:00.000000000Z

@@ -1,0 +1,17 @@
+---
+# The routes with a sign-in ask this server from their own namespace, as at
+# homelab-wsl (../../app/referencegrant.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: oauth2-proxy
+  namespace: auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: agents-lab
+  to:
+    - group: ""
+      kind: Service
+      name: oauth2-proxy

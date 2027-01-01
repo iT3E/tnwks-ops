@@ -12,6 +12,7 @@ resources:
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml
+  - ./routes/openclaw
 configMapGenerator:
   - name: agent-ui-settings
     literals:
