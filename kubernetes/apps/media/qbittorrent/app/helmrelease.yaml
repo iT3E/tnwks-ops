@@ -211,9 +211,11 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: &internalHost "qbittorrent.${INTERNAL_DOMAIN}"
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: &apexHost "qbittorrent.${SECRET_DOMAIN}"
+            paths: *paths

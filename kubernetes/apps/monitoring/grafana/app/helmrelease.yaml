@@ -127,7 +127,7 @@ spec:
       existingSecret: grafana-admin-secret
     env:
       GF_EXPLORE_ENABLED: true
-      GF_SERVER_ROOT_URL: "https://grafana.${INTERNAL_DOMAIN}"
+      GF_SERVER_ROOT_URL: "https://grafana.${SECRET_DOMAIN}"
 
     dashboardProviders:
       dashboardproviders.yaml:
@@ -317,7 +317,7 @@ spec:
         # Lax: the frame inside HA (hass.internal) is same-site.
         cookie_samesite: lax
       server:
-        root_url: https://grafana.${INTERNAL_DOMAIN}
+        root_url: https://grafana.${SECRET_DOMAIN}
       # The kiosk identity (the kitchen wall display's Monitoring frame in HA).
         # Cognito's login page refuses to load in a frame, so the frame signs
         # in with a JWT in the URL (?auth_token=, kept in the SPA for its API
@@ -357,7 +357,7 @@ spec:
         # /logout endpoint, which ends the SSO session and then redirects to the
         # client's registered logout_url (oauth2-proxy /oauth2/sign_out), which
         # in turn clears the proxy cookie. End-to-end logout in one hop.
-        signout_redirect_url: https://auth.tnwks.us/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${INTERNAL_DOMAIN}%2Foauth2%2Fsign_out
+        signout_redirect_url: https://auth.tnwks.us/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${SECRET_DOMAIN}%2Foauth2%2Fsign_out
       users:
         auto_assign_org: true
         # Everyone signing in through oauth2-proxy (Cognito) starts as a
@@ -455,7 +455,7 @@ spec:
         nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth"
         # Through the Service, not EndpointSlices, which have no remote backends.
         nginx.ingress.kubernetes.io/service-upstream: "true"
-        nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+        nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
         nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Groups,X-Auth-Request-Email"
         # Cognito-backed sessions are split across multiple cookies; the
         # subrequest header chunk overflows nginx's default 4k buffer.
@@ -463,9 +463,11 @@ spec:
         nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
       hosts:
         - &host "grafana.${INTERNAL_DOMAIN}"
+        - &apexHost "grafana.${SECRET_DOMAIN}"
       tls:
         - hosts:
             - *host
+            - *apexHost
     extraConfigmapMounts:
       - name: kiosk-jwks
         mountPath: /etc/grafana/kiosk-jwks

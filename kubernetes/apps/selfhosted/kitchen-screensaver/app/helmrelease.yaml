@@ -111,17 +111,20 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: &host "kitchen-screensaver.${INTERNAL_DOMAIN}"
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
-        # The controller's default cert (*.internal.tnwks.us) covers the
-        # host; listing it makes nginx redirect plain http to https.
+          - host: &apexHost "kitchen-screensaver.${SECRET_DOMAIN}"
+            paths: *paths
+        # The controller's default cert covers both names; listing them
+        # makes nginx redirect plain http to https.
         tls:
           - hosts:
               - *host
+              - *apexHost
 
     persistence:
       src:

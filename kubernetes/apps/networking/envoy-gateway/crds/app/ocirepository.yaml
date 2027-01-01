@@ -1,0 +1,72 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/ocirepository_v1.json
+# The published charts of Envoy Gateway, cut down to their CRDs. The digest
+# decides what Flux pulls. The tag names its release, and Renovate changes
+# both together.
+#
+# extract: Flux unpacks the chart, drops what ignore names, and packs the rest
+# again with the same top folder.
+#
+# An upgrade also changes the pins in
+# observability/tests/test_edge_gateway_crds.py. That test reads the CRDs of
+# both charts and measures both releases. A change of ignore alone gives the
+# chart no new version, so a release that is installed does not follow it.
+#
+# gateway-crds-helm has the CRDs as templates, for each channel. All of them
+# are more than the 1 MiB that Helm can store for one release. The standard
+# channel of the Gateway API stays.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: gateway-api-crds
+  namespace: networking
+spec:
+  interval: 30m
+  url: oci://docker.io/envoyproxy/gateway-crds-helm
+  ref:
+    tag: v1.10.1
+    digest: sha256:731e9ac1052f7b7fd59b3a580344f2b805301f7a1ba152dedef0fb10902fff99
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: extract
+  ignore: |
+    /*
+    !/gateway-crds-helm
+    /gateway-crds-helm/*
+    !/gateway-crds-helm/Chart.yaml
+    !/gateway-crds-helm/values.yaml
+    !/gateway-crds-helm/templates
+    /gateway-crds-helm/templates/*
+    !/gateway-crds-helm/templates/standard-gatewayapi-crds.yaml
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/ocirepository_v1.json
+# gateway-helm is the chart of the controller. Its subchart crds has the CRDs
+# of Envoy Gateway in a crds/ folder, and only they stay. Helm needs the
+# Chart.yaml of both charts to load them.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: envoy-gateway-crds
+  namespace: networking
+spec:
+  interval: 30m
+  url: oci://docker.io/envoyproxy/gateway-helm
+  ref:
+    tag: v1.10.1
+    digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: extract
+  ignore: |
+    /*
+    !/gateway-helm
+    /gateway-helm/*
+    !/gateway-helm/Chart.yaml
+    !/gateway-helm/charts
+    /gateway-helm/charts/*
+    !/gateway-helm/charts/crds
+    /gateway-helm/charts/crds/*
+    !/gateway-helm/charts/crds/Chart.yaml
+    !/gateway-helm/charts/crds/crds
+    /gateway-helm/charts/crds/crds/*
+    !/gateway-helm/charts/crds/crds/generated

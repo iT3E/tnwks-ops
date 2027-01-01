@@ -35,7 +35,7 @@ spec:
       containers:
         - name: things-api
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-things-api:0.2.0@sha256:daddb293499208feab040e8dc4f726ae0e5c87f5a17dfe72d559b2f9d15f1e03
+          image: ghcr.io/it3e/tnwks-things-api:0.3.0@sha256:cf89885815cb28c177a7b61697d37cacb4e45b1f6b2d9ea10a36f47856ac31dc
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

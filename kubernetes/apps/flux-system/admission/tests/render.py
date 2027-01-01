@@ -80,8 +80,9 @@ KUSTOMIZE = "system:serviceaccount:flux-system:kustomize-controller"
 
 def sops_secrets(child: classlist.Child) -> list[dict]:
     """The Secrets of the SOPS files of a child, as the policy sees them:
-    the name, the namespace and the type, which SOPS leaves in the clear,
-    and a placeholder for the data. No value is read or kept."""
+    the name, the namespace, the type and the names of the keys, which SOPS
+    leaves in the clear, and a placeholder for each value: the API server
+    asks some types for their keys. No value is read or kept."""
     out = []
     namespaces = accounts.encrypted_namespaces(ROOT / child.path)
     for path in sorted(lockdown.encrypted_of(child)):
@@ -90,9 +91,11 @@ def sops_secrets(child: classlist.Child) -> list[dict]:
                 continue
             meta = d.get("metadata") or {}
             namespace = next(iter(namespaces)) if len(namespaces) == 1 else meta.get("namespace")
+            keys = sorted({*(d.get("data") or {}), *(d.get("stringData") or {})}) or ["placeholder"]
             out.append({"apiVersion": "v1", "kind": "Secret",
                         "metadata": {"name": meta["name"], "namespace": namespace},
-                        "type": d.get("type", "Opaque"), "stringData": {"placeholder": "a placeholder of the test"}})
+                        "type": d.get("type", "Opaque"),
+                        "stringData": {k: "a placeholder of the test" for k in keys}})
     return out
 
 

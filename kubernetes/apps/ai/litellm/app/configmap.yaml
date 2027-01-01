@@ -113,8 +113,9 @@ data:
       # The recall models of the infra agent's active memory
       # (docs/apps/litellm.md, "The recall models of the infra agent"). The
       # bridge entries are the ones in use, on the Claude plan with the bridge
-      # key of infra; the agent calls them by name (only the key agents-infra
-      # lists them). The -bedrock entries are the backup, the same models on
+      # key of infra; the agent calls them by name. Only the key agents-infra
+      # lists both. The key ski-planner lists the Sonnet one too, only while
+      # that app has one user (ensure_keys.py). The -bedrock entries are the backup, the same models on
       # Bedrock, for a switch of one line in the agent config. None of them is
       # a name of model_group_alias or a trust domain.
       - model_name: claude-haiku-bridge-infra

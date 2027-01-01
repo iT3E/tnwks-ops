@@ -79,9 +79,12 @@ def proxy() -> dict:
 def test_the_ingress_sends_the_ui_to_the_proxy_after_the_same_check():
     ingress = one(APP / "ingress.yaml", "Ingress")
     annotations = ingress["metadata"]["annotations"]
-    (rule,) = ingress["spec"]["rules"]
-    (route,) = rule["http"]["paths"]
-    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
+    # Both hosts of the UI, the internal one and the one under the apex.
+    rules = ingress["spec"]["rules"]
+    assert [rule["host"] for rule in rules] == ["agents.${INTERNAL_DOMAIN}", "agents.${SECRET_DOMAIN}"]
+    for rule in rules:
+        (route,) = rule["http"]["paths"]
+        assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     service = one(PROXY, "Service")
     assert service["metadata"]["name"] == LABEL
     assert service["spec"]["ports"] == [{"name": "ui", "port": 8080, "targetPort": "ui", "protocol": "TCP"},
