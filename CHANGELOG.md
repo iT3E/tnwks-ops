@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.859.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the test of the models runs one time, on 1 January 2027 at 10:07 UTC
+
 ## v2.858.0 - 2027-01-01
 
 ### Changed
