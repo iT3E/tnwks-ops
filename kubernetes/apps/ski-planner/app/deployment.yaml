@@ -36,7 +36,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:0.23.0@sha256:8e2a333cc06d9a267baab62687b065bbf2c4c6705f6534deb4b022eb07ce6174
+          image: ghcr.io/it3e/tnwks-ski-planner:0.23.1@sha256:c0bac83fb145574c14c9a1dfefdb163285716b2317c83ced04d71b551f1c6200
           args: ["serve"]
           env:
             # The results come from the database, but the app stops at its start
