@@ -213,10 +213,17 @@ def ask(server, body: bytes, **headers) -> tuple[int, dict]:
     conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=30)
     sent = {"Authorization": f"Bearer {BEARER}", "Content-Type": "application/json",
             **{k.replace("_", "-"): v for k, v in headers.items()}}
+    cut = False
     try:
-        conn.request("POST", headers.get("path", "/seal"), body=body,
-                     headers={k: v for k, v in sent.items() if v is not None and k != "path"})
+        try:
+            conn.request("POST", headers.get("path", "/seal"), body=body,
+                         headers={k: v for k, v in sent.items() if v is not None and k != "path"})
+        except (BrokenPipeError, ConnectionResetError):
+            # The guard refuses a bad request before it reads the body, and
+            # closes. The answer is there to read: with none, the next line fails.
+            cut = True
         answer = conn.getresponse()
+        assert not (cut and answer.status == 200), "accepted before the whole body was sent"
         return answer.status, json.loads(answer.read())
     finally:
         conn.close()
