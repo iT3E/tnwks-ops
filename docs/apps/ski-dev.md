@@ -12,6 +12,8 @@ Its code can be work that nobody has reviewed, so the site treats it as hostile:
 - **Nothing to take.** No Secret, no database, no service account token. The page
   shows sample results, and fixed drive times from public towns, both from
   `/app/examples` in its image. It never asks the router of the live site.
+  `BACKCOUNTRY_SAMPLE=on` adds invented places for the backcountry screen on
+  `/next/`. The app does not start when it has a setting for real data too.
 - **Small.** A quota and limits, because the live site is on the same node.
 - **A name outside `tnwks.us`.** The cookie of the sign-in proxy is on
   `.tnwks.us`. A browser would send it to a dev site with a name there.
