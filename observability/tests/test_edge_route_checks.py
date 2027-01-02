@@ -289,8 +289,9 @@ def free_ports(count):
 def run(git, certificate, tmp_path, monkeypatch, capsys):
     servers, listeners, serve = [], [], services.serve
 
-    def go(routes=lambda routes: routes, ingress=True, cafile="tls.crt", old=None, idle=False, **faults):
+    def go(routes=lambda routes: routes, ingress=True, cafile="tls.crt", old=None, idle=False, late=(), **faults):
         port, *own = free_ports(4)
+        hidden = set(late)  # Until the second read.
         ports = dict(zip(program.PORTS, own, strict=True))
         kept = routes(json.loads(json.dumps(git[0])))
         for route in kept.values():
@@ -305,7 +306,10 @@ def run(git, certificate, tmp_path, monkeypatch, capsys):
         def api(method, path, body=None):
             assert (method, body) == ("GET", None)
             space = re.fullmatch("/apis/gateway.networking.k8s.io/v1/namespaces/([a-z-]+)/httproutes", path)[1]
-            return {"items": [r for key, r in kept.items() if key.startswith(f"{space}/")]}
+            items = [r for key, r in kept.items() if key.startswith(f"{space}/") and key not in hidden]
+            if space == "networking" and "never" not in hidden:
+                hidden.clear()
+            return {"items": items}
 
         def listen(*args):
             listeners.append(serve(*args))
@@ -416,6 +420,13 @@ def test_a_planted_fault_fails(run, fault):
     assert (code, log[-1]) == (base.FAIL, f"FAIL: {where}"), log
 
 
+@pytest.mark.parametrize("name", program.OWN)
+def test_the_program_waits_for_its_own_routes(run, name):
+    """Flux can make the Job before the routes."""
+    code, log, _ = run(late=[f"networking/{name}"], idle=True)
+    assert (code, log[-1]) == (base.PASS, "PASS"), log
+
+
 def test_a_wrong_certificate_fails(run):
     code, log, _ = run(cafile=None)
     assert code == base.FAIL and "code 18" in "".join(log)
@@ -423,6 +434,7 @@ def test_a_wrong_certificate_fails(run):
 
 UNKNOWN = {
     "the old edge does not answer": ({"ingress": False}, "auth/onboard"),
+    "its own route never comes": ({"late": [OWN, "never"]}, "end"),
     "an app is down": ({"down": ["production/wizarr"], "old": {"down": ["production/wizarr"]}}, "production/wizarr"),
     "the program gets no request": ({"unreachable": ["shop"]}, "own routes"),
     "the shop knows each path": (

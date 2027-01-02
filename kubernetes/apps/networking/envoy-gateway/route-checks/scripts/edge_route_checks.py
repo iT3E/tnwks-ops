@@ -466,7 +466,7 @@ def quiet(host):
 def test(results):
     rules = rule_list(Path(__file__).with_name("rules.yaml").read_text(encoding="utf-8"))
     wanted = int(os.environ["ROUTES"])
-    found = {}
+    found, own_keys = {}, {f"{base.NAMESPACE}/{name}" for name in OWN}  # Flux can make them after this Job.
 
     def asked():
         return [key for key in found if rules.get(key) != "refused" and key.partition("/")[2] not in OWN]
@@ -474,12 +474,14 @@ def test(results):
     def look():
         found.clear()
         found.update(live_routes())
-        return len(asked()) >= wanted and all(map(ready, found.values()))
+        return len(asked()) >= wanted and found.keys() >= own_keys and all(map(ready, found.values()))
 
     try:
         base.wait(READY, "the status of each route", look)
     except base.Fail:
         late = sorted(key for key, route in found.items() if not ready(route))
+        if len(asked()) >= wanted and not late:
+            raise base.NoResult("the routes of this program are not there") from None
         raise base.Fail(f"{len(asked())} of {wanted} routes, not accepted: {', '.join(late) or 'none'}") from None
     if len(asked()) != wanted:
         raise base.Fail(f"{len(asked())} routes, and not {wanted}")
