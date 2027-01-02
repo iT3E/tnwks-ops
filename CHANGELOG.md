@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.885.0 - 2027-01-02
+
+### Added
+
+* A Job that tests on the live public Gateway of site 1 that one of the two controller pods is enough when a proxy restarts (kubernetes/apps/networking/envoy-gateway/test-9/). It has a role and an admission rule of its own, and it goes away after its run.
+
 ## v2.884.0 - 2027-01-02
 
 ### Changed
