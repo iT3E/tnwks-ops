@@ -1224,7 +1224,7 @@ tests:
   input_series:
   - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="restore-check",result="ok"}
     values: 600+0x5
-  - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="vault-restore-check",result="failed"}
+  - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="workspace-restore-check",result="failed"}
     values: _x20 1500+0x5
   - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="daily-backup",result="ok"}
     values: 700+0x5
@@ -1239,7 +1239,7 @@ tests:
     exp_samples:
     - labels: homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="restore-check",result="ok"}
       value: 600
-    - labels: homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="vault-restore-check",result="failed"}
+    - labels: homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="workspace-restore-check",result="failed"}
       value: 1500
 - name: the MCP request panel leaves out the GET with 405 of a client start
   interval: 1m

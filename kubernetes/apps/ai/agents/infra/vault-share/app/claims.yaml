@@ -4,7 +4,8 @@
 # no pod and no provisioner. No label, so no selector picks them up: the
 # backup policies of the namespace name their claims.
 #
-# The read-write claim, for the vault server of the trust domain.
+# The read-write claim. Nothing mounts it since the end of the vault servers
+# (effort 0017, WS10).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

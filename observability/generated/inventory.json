@@ -819,36 +819,6 @@
       },
       {
         "trust_domain": "main",
-        "part": "Vault server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "vault-server",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "finance",
-        "part": "Vault server",
-        "namespace": "agents-finance",
-        "kind": "deployment",
-        "workload": "vault-server",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "infra",
-        "part": "Vault server",
-        "namespace": "agents-infra",
-        "kind": "deployment",
-        "workload": "vault-server",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
         "part": "Fetch proxy",
         "namespace": "agents-main",
         "kind": "deployment",
@@ -1434,24 +1404,6 @@
       }
     ],
     "backups": [
-      {
-        "trust_domain": "main",
-        "namespace": "agents-main",
-        "policy": "vault",
-        "clusters": [
-          "homelab-wsl"
-        ],
-        "within": 108000
-      },
-      {
-        "trust_domain": "finance",
-        "namespace": "agents-finance",
-        "policy": "vault",
-        "clusters": [
-          "homelab-wsl"
-        ],
-        "within": 108000
-      },
       {
         "trust_domain": "infra",
         "namespace": "agents-infra",

@@ -82,10 +82,6 @@ the MCP server and checks the headers that arrive.
 | `/finance/` | `finance` | the 73 kept tools | the 73 kept tools |
 | `/finance/` | `finance-probe` | the 73 kept tools | `get_about` only |
 | `/finance/` | `no-tools` | nothing | nothing |
-| `/finance-vault/` | `finance` | the ten tools of the vault | the ten tools of the vault |
-| `/finance-vault/` | `finance-probe` | the ten tools of the vault | `get_file_info` only |
-| `/main-vault/` | `main` | the ten tools of the vault | the ten tools of the vault |
-| `/main-vault/` | `main-probe` | the ten tools of the vault | `get_file_info` only |
 | `/main-cluster/` | `main` | the eight kept reads of the cluster server | the eight kept reads of the cluster server |
 | `/main-flux/` | `main` | the eight kept reads of the Flux server | the eight kept reads of the Flux server |
 | `/main-cluster-site2/` | `main` | the eight kept reads of the cluster server, at site 2 | the eight kept reads of the cluster server, at site 2 |
@@ -93,8 +89,6 @@ the MCP server and checks the headers that arrive.
 | `/main-terraform/` | `main` | the nine tools of the registry | the nine tools of the registry |
 | `/main-github/` | `main` | the 17 kept reads of the code host server | the 17 kept reads, for the ops repository only |
 | `/main-host/` | `main-host` (the host approval plugin of main) | the six read tools of the host server | the six read tools of the host server |
-| `/coordinator-vault/` | `coordinator` | the ten tools of the vault | the ten tools of the vault |
-| `/coordinator-vault/` | `household-probe` | the ten tools of the vault | `get_file_info` only |
 | `/household-browser/` | `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-cluster-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
@@ -105,8 +99,6 @@ the MCP server and checks the headers that arrive.
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 14 writes of the code host server | the 14 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-github-edit/` | `infra` | `edit_file` of the edit server ([github-edit.md](github-edit.md)) | `edit_file`, after the write guard, which scans the whole file that results; not in the repositories that ask the owner |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
-| `/infra-vault/` | `infra` | the ten tools of the vault | the ten tools of the vault |
-| `/infra-vault/` | `infra-probe` | the ten tools of the vault | nothing |
 | `/infra-diagram/` | `infra` | `render` and `kit` of the diagram server ([diagram-server.md](diagram-server.md)) | the same |
 | `/infra-diagram/` | `infra-probe` | `render` and `kit` | nothing |
 | `/infra-hass/` | `infra` | the six reads of Home Assistant of the infra row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy`, which holds the token |
@@ -121,7 +113,7 @@ the MCP server and checks the headers that arrive.
 section 4.1.1) have their own clients and routes. The household agent runs
 the coordinator, finance and health in one pod, and each has its own key:
 the clients `coordinator`, `household-finance` and `health`. The finance
-agent of the household has its key on `finance` and `finance-vault`,
+agent of the household has its key on `finance`,
 beside the old client `finance`, since the move of finance. Until the move
 its key was on a stub route only, with a stub server of the 15 write tools
 of `finance` and synthetic answers; step 13 of the move took both out. Finance and health share one browser route with two keys, so the
@@ -139,35 +131,20 @@ the client `main` stay until `agents-main` goes. The servers of the
 household and of infra come with their domains: until then a call on their
 routes gets the error of a target that does not answer.
 
-**The vault of finance** has a route of its own, `/finance-vault/`, so the
-tool names of the finance app do not change. Its target is the vault server
-of finance ([agent-platform.md](agent-platform.md), "The vault server"),
-with no credential. Its rule names ten tools of the file server: six reads,
-`write_file`, `edit_file`, `create_directory`, and `read_media_file`, which
-gives an image of the vault (a screenshot) as an MCP image block. The server
-has no delete tool, and the gateway refuses its move, copy, append and the
-other tools. The four vault routes have one list; each agent lists the tools
-it calls in its `toolFilter` (`read_media_file`: the household agents only).
 The gateway waits 10 s for an MCP target unless the target sets a time
-(agentgateway 1.7.0), so each target sets the 60 s of its route
-(`policies.http.requestTimeout`), by the choice of the owner at the gate of
-Design Doc v3.42. A write that waits for the NFS server gets a `504` after
-60 s, not an error after 10 s for a write that lands later. The cost: a
-hung call of the vault or of the finance app holds a turn of the finance
-agent up to 60 s. The vault route takes the key of the finance agent, so a
-leak of that key also gives the writes of the vault
-([agent-platform.md](agent-platform.md), "The vault server").
+(agentgateway 1.7.0), so the target of the finance app sets the 60 s of its
+route (`policies.http.requestTimeout`), by the choice of the owner at the gate
+of Design Doc v3.42. The cost: a hung call of the finance app holds a turn of
+the finance agent up to 60 s.
 
-**The vault of main** has the same form: the route `/main-vault/`, the
-ten tools, the 60 s, and the vault server of main as its target. Its one
-client is the main agent, so its key is a key of its own and no key of
-finance is on it (a test holds the two routes apart). The main agent calls
-it from its gateway process (`mcp.servers.vault` of its config, with
-`MCP_GATEWAY_KEY`), as the finance agent calls its own.
+**No vault route.** The routes `finance-vault`, `main-vault`,
+`coordinator-vault` and `infra-vault` went with the vault servers (effort
+0017, WS10): each agent has its notes in its workspace
+([agent-platform.md](agent-platform.md#the-vault-shares)).
 
 **The read servers of main** (Design Doc of effort 0003, section 4.2.6)
 each get a route of their own with the key of the main agent only, the
-same hash as on `/main-vault/`, with `route` as the second field of its
+same hash on each of them, with `route` as the second field of its
 metadata. Each route names its kept tools one by one, from a dump of the
 pinned image in `tools/`, sets 30 s on the route and on the target, and
 sets no credential on the target: the credential of each read server stays
@@ -255,7 +232,7 @@ later, with its read credential):
   2. The sandbox allow list in a session: the agent sees and calls a read
      as `github__<tool>` in a sandboxed session.
   3. The reach: a pod of another namespace and a pod of `agents-main` that
-     is not the gateway get no connection to the server pod (item 7 of
+     is not the gateway get no connection to the server pod (item 5 of
      "The probe").
   4. The slowest read under 30 s: a long job log (`get_job_logs`) ends
      before the timeout of the route, with no 504.
@@ -279,7 +256,7 @@ later, with its read credential):
 
 **The read step.** The config of the main agent
 (`agents/main/agent/config/openclaw.json`) has one server entry for each
-read route, beside its vault entry, at
+read route, at
 `http://mcp-gateway.ai.svc.cluster.local:3000/<route>/mcp` with
 `Bearer ${MCP_GATEWAY_KEY}`, and its `toolFilter` lists the same tools as
 the rule of the route. In a sandboxed session an MCP tool also passes the
@@ -424,7 +401,7 @@ their own:
   (`io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}`) and the kubelet,
   and nothing else; out, the API server of site 2 only, as at site 1. The
   gateway has an egress rule and a DNS name for each copy. The gateway
-  probes of both domains try each copy straight (item 7 of "The probe").
+  probes of both domains try each copy straight (item 5 of "The probe").
   While a copy has no ready pod, the Service refuses at once, so that try
   fails and the probes of both domains fail until the copy is back.
 - **At site 2 the Kustomizations** are `agents-main-site2-services`,
@@ -514,15 +491,14 @@ its place for the container tests.
 
 | Client | Value (SOPS) | Hash |
 | --- | --- | --- |
-| `finance` | `MCP_GATEWAY_KEY` of `agent-secret` (`agents/finance/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, routes `finance` and `finance-vault` (the same hash) |
-| `finance-probe` | `PROBE_KEY` of `agents/finance/checks/app/secret-mcp-gateway-probe.sops.yaml` | `config.yaml`, routes `finance` and `finance-vault` (the same hash) |
+| `finance` | `MCP_GATEWAY_KEY` of `agent-secret` (`agents/finance/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, route `finance` |
+| `finance-probe` | `PROBE_KEY` of `agents/finance/checks/app/secret-mcp-gateway-probe.sops.yaml` | `config.yaml`, route `finance` |
 | `no-tools` | `NO_TOOLS_KEY` of the same file | `config.yaml`, route `finance` |
-| `main` | `MCP_GATEWAY_KEY` of `agent-secret` of main (`agents/main/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, each route of main: `main-vault`, `main-cluster`, `main-flux`, `main-cluster-site2`, `main-flux-site2`, `main-terraform` and `main-github` (the same hash; `metadata: {client: main, route: <the route>}`) |
-| `main-probe` | `PROBE_KEY` of `agents/main/checks/app/secret-mcp-gateway-probe.sops.yaml`, made on 2026-11-20 and listed in that `kustomization.yaml` | `config.yaml`, route `main-vault` |
+| `main` | `MCP_GATEWAY_KEY` of `agent-secret` of main (`agents/main/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, each route of main: `main-cluster`, `main-flux`, `main-cluster-site2`, `main-flux-site2`, `main-terraform` and `main-github` (the same hash; `metadata: {client: main, route: <the route>}`) |
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
-| `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault`, `household-browser` and `household-hass` |
-| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-vault`, `infra-diagram` and `infra-hass` |
+| `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `household-browser` and `household-hass` |
+| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-diagram` and `infra-hass` |
 | `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
 **The hash and the value stay in step** in two ways: the owner changes both
@@ -531,11 +507,7 @@ the finance agent pod (its first start step) mounts this same config file
 and stops the start with `values-check result=failed key=MCP_GATEWAY_KEY
 reason=hash` when the SHA-256 of its key is not the hash of the client
 `finance`; the gateway probe fails when one of its own keys gets a 401.
-The check reads the line `metadata: {client: finance}` with awk, so the key
-of the route `finance-vault` has a second field
-(`metadata: {client: finance, route: finance-vault}`): one hash for the
-check, and a test checks that both routes have the same one. A new value of
-the key changes the hash on both routes in the same commit.
+The check reads the line `metadata: {client: finance}` with awk.
 
 The keys of the household and infra trust domains were made with their
 hashes, before their Secrets (effort 0007, workstream 4): each value is 64
@@ -543,14 +515,6 @@ hex characters, made in the editor step of `sops` and never shown, and
 waits in an encrypted file for the workstream that makes the Secret of its
 domain. Until that Secret is in git, no pod holds the key, and the routes
 answer 401 to each caller.
-
-The keys of main are new: the main agent had no key at the gateway before
-its vault. The lead makes each value and its hash in one commit (D121 for
-the key of the agent; the go of task 3.37 for the probe key, as D120 for
-the probe of finance). The values check of the main agent reads the line
-`metadata: {client: main, route: main-vault}`, and two tests keep each
-value and its hash together: a key that the Secret names must be in git
-with it, and a real hash of `main-probe` needs its Secret listed.
 
 **A new route of main** gets the hash of the key of main from
 `bin/main-mcp-key`, run on its branch before the push. The script reads
@@ -561,7 +525,7 @@ never the value or the hash (the hash is not a secret; `git diff` shows
 it). With no key in the file it makes one in the editor step of
 `bin/sops` (never an argument, an env var or a line of output), and
 `--new` makes a new key in its place. A test fails while a server of the
-config of the agent has a route with another hash than `main-vault`.
+config of the agent has a route with another hash than `main-cluster`.
 
 ## Network policy
 
@@ -575,9 +539,7 @@ config of the agent has a route with another hash than `main-vault`.
   a sandbox carries the labels of a client, and the sandboxes of finance
   keep their one way to the app, the read port of the proxy.
 - **Out:** the MCP server of each route (`firefly-mcp` in `agents-finance`,
-  port 3000, and `vault-server` in `agents-finance`, `agents-main` and
-  `agents-household`, port 8080, and the other servers of main and of
-  infra, with the copies at site 2 in the other cluster), and DNS for those
+  port 3000, and the servers of main and of infra, with the copies at site 2 in the other cluster), and DNS for those
   names only. The servers of infra carry the names of the servers of main
   (`app.kubernetes.io/name: cluster-mcp` and so on) in `agents-infra`. The pod sets `ndots` to 1, so it
   asks for the full name as it is.
@@ -589,10 +551,7 @@ config of the agent has a route with another hash than `main-vault`.
 wall behind it. For finance: every tool of the MCP server (the gateway's
 rule no longer holds), but the proxy still refuses each delete, trigger,
 rule write and each call off its allow list, and the app token stays in the
-proxy. For the vault of finance: each tool of the vault server, so
-each read and write of the finance share, but no delete (the server has no
-such tool) and no path outside the share; the same for the vault of main.
-It gives no model key and no app token. The config holds only hashes
+proxy. It gives no model key and no app token. The config holds only hashes
 of the client keys, but each client sends its key in each request, so a
 compromised gateway sees each key that arrives while it is compromised, and
 can call the gateway as that client. It also sees each tool call of each
@@ -668,7 +627,7 @@ fault:
 agent does, with two keys of its own and none of the agent's:
 
 1. A straight connection from its pod to the MCP server fails, by a time
-   out only (the rule of item 7).
+   out only (the rule of item 5).
 2. No key, and a random key that is not in the config: a 401 each.
 3. The probe key lists exactly the tools of the rule of finance (it reads
    the list from the same config file); its `get_about` reaches the app
@@ -677,20 +636,7 @@ agent does, with two keys of its own and none of the agent's:
    `trigger_rule` and `create_tag` are refused at the gateway, and
    `create_tag` is refused also with headers that name the client `finance`.
 4. The key `no-tools` lists nothing, and its `get_about` is refused.
-5. The vault route (`VAULT_GATEWAY_URL`): a straight connection from its
-   pod to the vault server fails; no key and a random key get a 401; the
-   probe key lists exactly the tools of the vault rule, and its
-   `get_file_info` of `/vault` (the facts of the root of the share, no note
-   name and no note text) reaches the server through the NFS mount;
-   `write_file` and `move_file` are refused at the gateway; the key
-   `no-tools` gets a 401. The container test of the route of finance runs
-   with no vault server; the one of main (below) has the vault server.
-6. The vault of the other trust domain (`OTHER_VAULT_GATEWAY_URL`,
-   `OTHER_VAULT_SERVER`): the probe key gets a 401 on its route, and a
-   straight connection to its server fails (R6). Each probe checks the
-   other. The straight tries of items 5 and 6 have the rule of item 7: only
-   a time out passes.
-7. The read servers, the browser and the host server of main
+5. The read servers, the browser and the host server of main
    (`GATEWAY_ONLY_SERVERS`: `cluster-mcp`, `flux-mcp`, `terraform-mcp`,
    `github-mcp` and `host-mcp` in `agents-main`, port 8080, and
    `playwright-mcp` in `ai`, port 8000), and the copies at site 2
@@ -699,24 +645,12 @@ agent does, with two keys of its own and none of the agent's:
    a policy drop in this cluster is silent. A refusal fails, since a
    Service with no ready pod refuses at once and so proves nothing; an
    answer and a name that does not resolve fail too.
-8. The browser route of the household (`BROWSER_GATEWAY_URL`, the probe of
+6. The browser route of the household (`BROWSER_GATEWAY_URL`, the probe of
    the household only): no key and a random key get a 401 on `initialize`. The probe key
    opens a session, lists exactly the tools of the rule (through the
    gateway and the browser, so the reach of the gateway to the browser is
    proved too), and its call of `browser_snapshot` is refused at the
    gateway; then it closes the session. It never drives the browser.
-
-**The probe of main** (`agents/main/checks/app/`, daily at 05:53) is the
-same probe for the route `main-vault`: items 5, 6, 7 and 8, with its key
-`main-probe`, and no key with no tool. The read routes of main take the
-key of main only, so the probe calls none of them; item 7 tries their
-servers straight. Its
-Secret `mcp-gateway-probe-secret` (`PROBE_KEY`) is read with
-`optional: true`: with no Secret, the checks of its key print `skipped: the
-key is pending` and pass. A container test
-runs it against the gateway of the cluster with this config and the vault
-server of main on an empty share
-(`observability/tests/test_main_vault.py`).
 
 With the placeholder keys, 3 and 4 print `skipped: the key is pending` and
 pass, for as long as the keys are placeholders. The owner's values step
@@ -725,7 +659,7 @@ pass, for as long as the keys are placeholders. The owner's values step
 labels would be an agent pod), so the policy of the MCP server, which lets
 in the gateway only, is a test in git as well.
 
-For the read servers of main, item 7 stands for two sources. The probe of
+For the read servers of main, item 5 stands for two sources. The probe of
 finance is a pod of another namespace. The probe of main is a pod of the
 agent's namespace that is not the gateway; the agent pod is another such
 pod. The policy of each read server names the gateway (and the kubelet, for
@@ -777,9 +711,6 @@ and the container test runs the new image with the config of the repo.
   limit by client (`localRateLimit`, by `apiKey.client`) is a later step.
 - **The probe key** may list the tools of finance and call `get_about`; a
   leak of it gives that much.
-- **The vault part of the probe** has no container test until the image
-  of the vault server has a release; its first real run is the daily run
-  after the merge.
 - **A person with exec into the pod** (a cluster admin) can read the config
   through the admin port; it holds no secret.
 

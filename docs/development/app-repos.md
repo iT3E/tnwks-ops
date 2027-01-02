@@ -44,7 +44,7 @@ its dev site ([ski-dev.md](../apps/ski-dev.md)).
 | `iT3E/tnwks-transcriber` | Python | `ghcr.io/it3e/tnwks-transcriber` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-transcriber-web` | Node (Angular) | `ghcr.io/it3e/tnwks-transcriber-web` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-model-bridge` | Node | `ghcr.io/it3e/tnwks-model-bridge` | `:<version>@sha256` (`kubernetes/apps/ai/model-bridge`) |
-| `iT3E/tnwks-vault-mcp` | Node | `ghcr.io/it3e/tnwks-vault-mcp` | `:<version>@sha256` (`kubernetes/apps/ai/agents/finance/vault-server`) |
+| `iT3E/tnwks-vault-mcp` | Node | `ghcr.io/it3e/tnwks-vault-mcp` | Not deployed since the vault servers were retired (effort 0017, WS10) |
 
 The image tags these pins rely on are part of the standard's contract
 (github-workflows' `image.yaml`): `:main` and `:sha-<short>` from `main`

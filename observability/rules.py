@@ -3773,7 +3773,7 @@ def ai_fixtures():
         {"name": "AI restore results keep their time after the line is gone", "interval": "1m",
          "input_series": [
              {"series": result % ("finance", "restore-check", "ok"), "values": "600+0x5"},
-             {"series": result % ("finance", "vault-restore-check", "failed"), "values": "_x20 1500+0x5"},
+             {"series": result % ("finance", "workspace-restore-check", "failed"), "values": "_x20 1500+0x5"},
              # Another check is not a restore test.
              {"series": result % ("finance", "daily-backup", "ok"), "values": "700+0x5"},
          ], "promql_expr_test": [
@@ -3781,7 +3781,7 @@ def ai_fixtures():
                  {"labels": 'homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="restore-check",result="ok"}', "value": 600}]},
              {"expr": "homelab:ai_restore_result_timestamp_seconds", "eval_time": "90m", "exp_samples": [
                  {"labels": 'homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="restore-check",result="ok"}', "value": 600},
-                 {"labels": 'homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="vault-restore-check",result="failed"}', "value": 1500}]},
+                 {"labels": 'homelab:ai_restore_result_timestamp_seconds{k8s_cluster="one",trust_domain="finance",check="workspace-restore-check",result="failed"}', "value": 1500}]},
          ]},
         {"name": "the MCP request panel leaves out the GET with 405 of a client start", "interval": "1m",
          "input_series": [

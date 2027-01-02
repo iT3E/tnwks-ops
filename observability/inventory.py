@@ -79,8 +79,6 @@ AI_PARTS = [
        "workload": "agent"} for domain in ("household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
        "workload": "openshell"} for domain in ("workflows", "infra", "household")],
-    *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "vault-server"} for domain in ("main", "finance", "infra")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
     # The fetch proxy of the household trust domain (effort 0007), a copy of
@@ -251,20 +249,14 @@ AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
     {"trust_domain": "workflows", "check": "app-drift"},
 ]
-# The snapshot policies of the state volumes and the vault shares. Their
+# The snapshot policies of the state volumes and the shares. Their
 # recovery point objective is the one of every app (OBJECTIVES).
 AI_BACKUPS = [
-    # The share /vault-main of the coordinator of the household: its policy
-    # stays in agents-main (main/vault-backup).
-    {"trust_domain": "main", "namespace": "agents-main", "policy": "vault"},
-    # The share /vault-finance of the finance agent of the household: its
-    # policy stays in agents-finance (finance/vault-backup).
-    {"trust_domain": "finance", "namespace": "agents-finance", "policy": "vault"},
     # workspace: the share of the infra agent, its workspace (effort 0017).
+    # vault: its old vault, until the owner deletes the export.
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
       for policy in ("agent-state", "vault", "workspace")],
-    # The state of the household agent (effort 0007). Its vault policy comes
-    # with the vault server of the coordinator.
+    # The state of the household agent (effort 0007).
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
     # The shares of the three household agents, their workspaces (effort 0017).
     *[{"trust_domain": "household", "namespace": "agents-household", "policy": f"workspace-{agent}"}
@@ -272,7 +264,7 @@ AI_BACKUPS = [
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.
-AI_RESTORE_CHECKS = ("restore-check", "vault-restore-check", "workspace-restore-check")
+AI_RESTORE_CHECKS = ("restore-check", "workspace-restore-check")
 
 
 def ai_inventory(sites):

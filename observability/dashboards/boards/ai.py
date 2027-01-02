@@ -156,7 +156,7 @@ def board() -> Board:
                 p("Checks", worst(SCHEDULES, RESULTS), "state",
                   "The worst state of the scheduled checks and of the result lines of the agent pods.", "stat"),
                 p("Backups", worst(BACKUPS), "state",
-                  "The worst state of the snapshot policies of the state volumes and the vault shares.", "stat"),
+                  "The worst state of the snapshot policies of the state volumes and the shares.", "stat"),
                 p("Part state", PARTS, "state",
                   "Each part that observability/inventory.py declares, for each trust domain and site, from kube-state-metrics: Healthy when each wanted replica is ready, Degraded when some are, Failed when none is, Standby at zero replicas. A declared part with no workload stays a row, as Unknown. A part that a site does not run by design is Not applicable there.",
                   "table"),
@@ -227,7 +227,7 @@ def board() -> Board:
             ],
             "Tool calls": [
                 p("MCP requests by route", f'sum by (k8s_cluster, route, method, status) ({mcp("$__range")})', "short",
-                  "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/finance-vault).",
+                  "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/main-cluster).",
                   "table", column="Requests"),
                 p("MCP failed requests", f"sum by (k8s_cluster, route, status) ({mcp_rate(FAILED)})", "reqps",
                   "Requests to the MCP gateway with a 4xx or 5xx status, by route, less the GET with 405 of a client start. A 401 is a client with no key or a wrong key, a 400 a tool that the route does not allow.",

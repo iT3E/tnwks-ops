@@ -1,0 +1,3 @@
+kind: Removed
+body: 'agents: the vault servers of main, finance and infra are gone (effort 0017, WS10), with their MCP gateway routes, keys, probes and network policies, the volumes and claims of the old vaults in agents-main, agents-finance and agents-household, the vault backups of main and finance (the old snapshots stay in their repositories) and the mount of the old vault in the infra gateway. Each agent has its notes in its workspace. The exports, their claims in storage and all files stay'
+time: 2027-01-02T03:20:00.000000000Z
