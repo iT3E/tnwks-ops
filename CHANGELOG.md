@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.891.0 - 2027-01-02
+
+### Changed
+
+* ski-planner: the bare address opens the new page
+
+### Fixed
+
+* networking: the failover test of the edge may remove its own route again. The ConfigMap of its script no longer has a name that the role lists.
+
 ## v2.890.0 - 2027-01-02
 
 ### Changed
