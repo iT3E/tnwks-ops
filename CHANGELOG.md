@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.880.0 - 2027-01-02
+
+### Removed
+
+* agents: the vault servers of main, finance and infra are gone (effort 0017, WS10), with their MCP gateway routes, keys, probes and network policies, the volumes and claims of the old vaults in agents-main, agents-finance and agents-household, the vault backups of main and finance (the old snapshots stay in their repositories) and the mount of the old vault in the infra gateway. Each agent has its notes in its workspace. The exports, their claims in storage and all files stay
+
 ## v2.879.0 - 2027-01-02
 
 ### Added
