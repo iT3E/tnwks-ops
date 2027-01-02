@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.881.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its third run
+
 ## v2.880.0 - 2027-01-02
 
 ### Removed
