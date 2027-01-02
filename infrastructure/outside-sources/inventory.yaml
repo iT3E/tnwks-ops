@@ -452,5 +452,5 @@ exclusions:
       - ananace.gitlab.io/charts
       - charts.jetstack.io
       - charts.rook.io/release
-      - oci://codeberg.org/k8s-gateway/charts
+      - oci://codefloe.com/k8s-gateway/charts
       - oci://registry-1.docker.io/bitnamicharts
