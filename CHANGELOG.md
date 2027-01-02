@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.879.0 - 2027-01-02
+
+### Added
+
+* Routes of the Gateway API for the other 24 public route objects, on site 1. The routes of today stay as they are.
+
 ## v2.878.0 - 2027-01-02
 
 ### Changed
