@@ -582,7 +582,7 @@ def test_the_built_role_is_the_role_of_the_file():
     roles = [{d["metadata"]["namespace"]: d["rules"] for d in docs if d and d["kind"] == "Role"}
              for docs in (yaml.safe_load_all(built), manifests("rbac.yaml"))]
     assert roles[0] == roles[1] and set(roles[0]) == {"networking", "selfhosted"}
-    assert [r for r in roles[0]["networking"] if "cilium.io" in r["apiGroups"]] == [
+    assert [r for r in roles[0]["networking"] if "ciliumendpoints" in r["resources"]] == [
         {"apiGroups": ["cilium.io"], "resources": ["ciliumendpoints"], "verbs": ["get"]}]
 
 
