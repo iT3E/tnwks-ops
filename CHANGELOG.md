@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.886.0 - 2027-01-02
+
+### Changed
+
+* The suspended job ski-elevation-try can make the 3D ground of three invented places, with the command of the ski planner that is not released yet. It may reach three more hosts (aerial photos and Python libraries), and its memory limit is 2 GiB. It does not run before one more pull request
+
 ## v2.885.0 - 2027-01-02
 
 ### Added
