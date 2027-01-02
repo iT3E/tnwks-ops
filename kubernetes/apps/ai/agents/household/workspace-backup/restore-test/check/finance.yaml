@@ -48,7 +48,7 @@ spec:
           # The image of the household gateway, the same release and digest as
           # ../../../agent/app/deployment.yaml: GNU find, sort, comm, xargs
           # and sha256sum.
-          image: ghcr.io/it3e/tnwks-agent-image:0.39.0@sha256:770220c2e7b13a869df69ed64bba6537bd7ea3e5f589698280d9194c748bc2b8
+          image: ghcr.io/it3e/tnwks-agent-image:0.41.3@sha256:b56f5a563c3e2f5173e64c9a0562a8d206cb1d30c3d6caa665328acdcc0ad775
           command: ["sh", "/scripts/check.sh"]
           env:
             - name: AGENT

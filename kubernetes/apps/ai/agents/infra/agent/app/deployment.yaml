@@ -104,7 +104,7 @@ spec:
         # sticky bit, as the root of an emptyDir is.
         - name: values-check
           # BEGIN live agent image
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.41.0@sha256:1d31569b76fe23811e8f93f1ec5d0eaf14138624331f433ed27ff43476db11a0
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.41.3@sha256:b56f5a563c3e2f5173e64c9a0562a8d206cb1d30c3d6caa665328acdcc0ad775
           # END live agent image
           imagePullPolicy: IfNotPresent
           command:
