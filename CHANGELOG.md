@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.888.1 - 2027-01-02
+
+### Fixed
+
+* ski-elevation: the right hashes of the Python libraries, a library of the system that they need, and log parts that can be read whole. One run on 2 January at 16:40 UTC
+
 ## v2.888.0 - 2027-01-02
 
 ### Changed
