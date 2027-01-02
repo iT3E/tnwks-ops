@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.875.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: a second run with another tile, on 2 January at 04:20 UTC, which tests a limit of 5 m
+
 ## v2.874.0 - 2027-01-02
 
 ### Changed
