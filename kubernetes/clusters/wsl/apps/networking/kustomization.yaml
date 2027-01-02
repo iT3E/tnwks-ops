@@ -28,6 +28,8 @@ resources:
   - ../../../../apps/networking/envoy-gateway/gateway-ks.yaml
   - ./app-vips.yaml
   - ../../../../apps/networking/k8s-gateway/ks.yaml
+  # The failover test of the edge. It goes away after its run.
+  - ../../../../apps/networking/envoy-gateway/test-9-ks.yaml
   # UniFi has one active controller across the WSL sites.
   - ../../../../apps/networking/unifi/ks.yaml
   - ../../../../apps/networking/unifi/inform-vip-ks.yaml

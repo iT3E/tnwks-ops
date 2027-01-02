@@ -219,6 +219,7 @@ spec:
           'flux-system/envoy-gateway-admission': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/envoy-gateway-crds': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/envoy-gateway-public': ['flux-system/cluster-apps'],
+          'flux-system/envoy-gateway-test-9': ['flux-system/cluster-apps'],
           'flux-system/finance-sync-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/firefly-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/flow-collector': ['flux-system/cluster-apps'],
