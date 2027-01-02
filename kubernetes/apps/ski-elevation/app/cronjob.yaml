@@ -2,8 +2,9 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended, after one run on 2 January 2027. The schedule has no year, so it must stay
-# suspended. The image of the app must be a release with tnwks-ski-planner PR 55, as this one is.
+# It is on for one run, the second one, with another tile than the first. After it, a pull request
+# suspends it again: the schedule has no year. The image of the app must be a release with
+# tnwks-ski-planner PR 55, as this one is.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -14,9 +15,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ski-elevation-try
 spec:
-  suspend: true
-  # Not a plan: the minute of the run on 2 January 2027, in UTC.
-  schedule: "7 3 2 1 *"
+  suspend: false
+  # One run: 2 January 2027, 04:20 UTC.
+  schedule: "20 4 2 1 *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
@@ -52,18 +53,19 @@ spec:
               env: &tile
                 # A dated file, so it stays the same. The size and the ETag are of its store.
                 - name: TILE_URL
-                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w120/USGS_13_n38w120_20250514.tif
+                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n40w106/USGS_13_n40w106_20261109.tif
                 - name: TILE_SIZE
-                  value: "451129925"
+                  value: "413508849"
                 - name: TILE_ETAG
-                  value: 951230e8ff59a05ae1b3a94eaebe19e7-87
+                  value: 961948493f284108ea17532753808465-79
               resources: &room
                 requests:
                   cpu: 100m
                   memory: 256Mi
                 limits:
                   cpu: "1"
-                  memory: 512Mi
+                  # The first run came to 512 MiB, most of it file cache as we think. This one shows it.
+                  memory: 1Gi
               securityContext: &closed
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -81,11 +83,11 @@ spec:
               image: ghcr.io/osgeo/gdal:alpine-small-3.13.4@sha256:5a17c490fec60341b8c560265e0df28328bee270f1e545cd751c305cf4204c18
               command: ["/bin/sh", "/scripts/convert.sh"]
               env:
-                # NAD 83 (2011) in degrees, and the same in UTM zone 11.
+                # NAD 83 (2011) in degrees, and the same in UTM zone 13.
                 - name: SOURCE_CRS
                   value: EPSG:6318
                 - name: TARGET_CRS
-                  value: EPSG:6340
+                  value: EPSG:6342
                 - name: HOME
                   value: /tmp
               resources: *room
@@ -100,7 +102,7 @@ spec:
               securityContext: *closed
               volumeMounts: *mounts
           volumes:
-            # The tile has 0.45 GB. The new file has 0.4 GB with no packing.
+            # The tile has 0.41 GB.
             - name: work
               emptyDir:
                 sizeLimit: 2Gi
