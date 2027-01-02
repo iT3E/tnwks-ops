@@ -2,9 +2,9 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended, after two runs on 2 January 2027, each with its own tile. The schedule has no
-# year, so it must stay suspended. The image of the app must be a release with tnwks-ski-planner
-# PR 55, as this one is.
+# It is on for one run, the third and last one, with a tile of its own. After it, a pull request
+# suspends it again: the schedule has no year. The image of the app must be a release with
+# tnwks-ski-planner PR 55, as this one is.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -15,9 +15,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ski-elevation-try
 spec:
-  suspend: true
-  # Not a plan: the minute of the second run on 2 January 2027, in UTC.
-  schedule: "20 4 2 1 *"
+  suspend: false
+  # One run: 2 January 2027, 05:10 UTC.
+  schedule: "10 5 2 1 *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
@@ -53,18 +53,18 @@ spec:
               env: &tile
                 # A dated file, so it stays the same. The size and the ETag are of its store.
                 - name: TILE_URL
-                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n40w106/USGS_13_n40w106_20261109.tif
+                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w108/USGS_13_n38w108_20260630.tif
                 - name: TILE_SIZE
-                  value: "413508849"
+                  value: "429963163"
                 - name: TILE_ETAG
-                  value: 961948493f284108ea17532753808465-79
+                  value: 41f91a8f325d53f55f40e5d68a3411f3-83
               resources: &room
                 requests:
                   cpu: 100m
                   memory: 256Mi
                 limits:
                   cpu: "1"
-                  # The first run came to 512 MiB, most of it file cache as we think. This one shows it.
+                  # The GDAL program alone takes 0.2 GiB. The rest is file cache.
                   memory: 1Gi
               securityContext: &closed
                 allowPrivilegeEscalation: false
@@ -102,7 +102,7 @@ spec:
               securityContext: *closed
               volumeMounts: *mounts
           volumes:
-            # The tile has 0.41 GB.
+            # The tile has 0.43 GB.
             - name: work
               emptyDir:
                 sizeLimit: 2Gi

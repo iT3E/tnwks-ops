@@ -34,6 +34,11 @@ CELL_M = 10.0
 SHIFT_CELLS = 5  # the shift that the reader of the app must see
 SIDES = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 STEEP = "steep ground"
+BUILT = "not on the ground"
+# Where a mark is set, by the codes of the survey: in the ground or in natural rock. A mark in a
+# wall, a bridge or an other built thing can stand above the ground, and then its height is not the
+# one of the ground. A code that is not here is out, and so is a mark with none.
+ON_THE_GROUND = frozenset(("4", "7", "9", "15", "17", "49", "59", "60", "65", "66", "80"))
 DATUM = "NAD 83(2011)"  # the system of the tile, by our assumption
 
 
@@ -59,8 +64,8 @@ def why_not(mark: dict, cells: list[float]) -> str | None:
     """Why the rule does not take a mark. It never looks at the height of the mark."""
     if mark["datum"] != DATUM:
         return "other datum"
-    if mark["on_structure"] != "no":
-        return "on a structure"
+    if mark["setting"] not in ON_THE_GROUND:
+        return BUILT
     is_seen = mark["condition"] == "MONUMENTED" and int(mark["last_seen"]) >= SEEN_SINCE
     if not (mark["condition"] == "GOOD" or is_seen):
         return "condition"
@@ -176,14 +181,17 @@ def answer(
 def main() -> int:
     given = marks()
     cells = heights("cells", 9 * len(given))
-    good, steep, out = [], [], {}
+    good, steep, built, out = [], [], [], {}
     for i, mark in enumerate(given):
         around = cells[9 * i : 9 * i + 9]
         reason = why_not(mark, around)
         if reason:
             out[reason] = out.get(reason, 0) + 1
-        if reason in (None, STEEP):
-            (steep if reason else good).append({**mark, "line": i, "relief": relief(around)})
+        if reason == BUILT and why_not({**mark, "setting": "66"}, around):
+            continue  # out for an other reason too
+        kind = {None: good, STEEP: steep, BUILT: built}.get(reason)
+        if kind is not None:
+            kind.append({**mark, "line": i, "relief": relief(around)})
     middle = middle_of(os.environ["TILE_URL"])
     taken = pick(good, middle)
     print(f"marks: {len(given)} given, {len(good)} fit the rule, {len(taken)} taken; not taken: {out}")
@@ -198,8 +206,8 @@ def main() -> int:
     print("pid, file minus mark in m: after the conversion, in the tile itself; relief of the 3 x 3 cells in m")
     numbers = {mark["line"] for mark in taken}
     others = [m for m in good if m["line"] not in numbers]
-    # The steep ones are only to read. Nothing below uses them.
-    for end, those in (("", taken), (" not taken", others), (" steep", steep)):
+    # The steep and the built ones are only to read. Nothing below uses them.
+    for end, those in (("", taken), (" not taken", others), (" steep", steep), (f" {BUILT}", built)):
         for mark in those if those is taken else sorted(those, key=lambda m: m["pid"]):
             line = f"{mark['pid']} {miss(mark, converted):+.2f} {miss(mark, original):+.2f} {mark['relief']:.2f}"
             print(line + end)

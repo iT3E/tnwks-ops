@@ -1,6 +1,6 @@
 """The one try with an elevation tile for the ski planner (docs/apps/ski-elevation.md).
 
-- It is suspended. The pull request that starts it changes this test too.
+- It is on for one run. The pull request that suspends it again changes this test too.
 - Its pod reaches one host, and no other pod of the namespace reaches anything.
 - The rule for the marks was decided before any miss was known, so a change of it is seen here.
 - The limit that it tests, and what is a pass, were decided before any miss of this tile was known.
@@ -29,12 +29,12 @@ def objects(*kinds):
     return [d for d in found if d["kind"].endswith(kinds)]
 
 
-def test_it_is_suspended():
-    """The schedule has no year, so without this it would run again each year. A run that is
-    started for one day is not tried again when it fails."""
+def test_it_is_on_for_one_run():
+    """One minute of one day, in UTC. A start that is missed is not made up later, and a run
+    that fails is not tried again."""
     (job,) = objects("CronJob")
     spec = job["spec"]
-    assert spec["suspend"] is True
+    assert (spec["suspend"], spec["schedule"]) == (False, "10 5 2 1 *")
     assert "timeZone" not in spec
     assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
     assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
@@ -115,7 +115,7 @@ def test_the_tile_the_zone_and_the_marks_fit_together():
     assert env["TARGET_CRS"] == f"EPSG:{6329 + (west + 180) // 6 + 1}"
     lines = (TRY / "app/scripts/marks.csv").read_text().splitlines()
     marks = list(csv.DictReader(line for line in lines if not line.startswith("#")))
-    assert len({m["pid"] for m in marks}) == len(marks) == 171
+    assert len({m["pid"] for m in marks}) == len(marks) == 114
     assert all(north - 1 <= float(m["lat"]) <= north and west <= float(m["lon"]) <= west + 1 for m in marks)
 
 
@@ -130,11 +130,14 @@ def measure(monkeypatch, tmp_path):
     return module
 
 
+STANDS = {"WALL": 32}  # all the others are in a concrete monument
+
+
 def run(measure, monkeypatch, capsys, marks, fault=None, sees=5):
     """Made-up marks: pid, place, height, miss of the file and relief around it. The reader takes
     them from a limit of 1.2 m. It sees a shift of so many cells, and fault is what else it says."""
-    rows = ["pid,lat,lon,height_m,datum,on_structure,condition,last_seen"]
-    rows += [f"{pid},{at[0]},{at[1]},{high},NAD 83(2011),no,GOOD,2020" for pid, at, high, *_ in marks]
+    rows = ["pid,lat,lon,height_m,datum,setting,condition,last_seen"]
+    rows += [f"{pid},{at[0]},{at[1]},{high},NAD 83(2011),{STANDS.get(pid, 7)},GOOD,2020" for pid, at, high, *_ in marks]
     measure.MARKS.write_text("\n".join(rows) + "\n")
     for name, values in (
         ("cells", [high + (relief if k == 8 else 0) for *_, high, _, relief in marks for k in range(9)]),
@@ -163,6 +166,7 @@ def test_the_rule_for_the_marks_is_as_decided(measure):
     numbers = (measure.MOST_MARKS, measure.LEAST_MARKS, measure.LEAST_QUARTERS)
     assert (*numbers, measure.MOST_RELIEF_M, measure.LEAST_SPREAD_M) == (8, 5, 3, 10.0, 50.0)
     assert measure.SEEN_SINCE == 2000
+    assert measure.ON_THE_GROUND == {"4", "7", "9", "15", "17", "49", "59", "60", "65", "66", "80"}
 
 
 def test_each_reason_of_the_rule_refuses_a_mark(measure, capsys):
@@ -177,15 +181,18 @@ def test_each_reason_of_the_rule_refuses_a_mark(measure, capsys):
         ("poor", {"condition": "POOR"}, flat, "condition"),
         ("older_datum", {"datum": "NAD 83(1991)"}, flat, "other datum"),
         ("no_version_of_the_datum", {"datum": "NAD 83"}, flat, "other datum"),
-        ("structure", {"on_structure": "yes"}, flat, "on a structure"),
-        ("structure_not_known", {"on_structure": ""}, flat, "on a structure"),
+        ("wall", {"setting": "32"}, flat, "not on the ground"),
+        ("massive_wall", {"setting": "37"}, flat, "not on the ground"),
+        ("pavement", {"setting": "31"}, flat, "not on the ground"),
+        ("unspecified", {"setting": "0"}, flat, "not on the ground"),
+        ("no_setting", {"setting": ""}, flat, "not on the ground"),
         ("hole", {}, [*flat[:8], -9999.0], "no height in the file"),
         ("empty_line", {}, ["", *flat[1:]], "no height in the file"),
         ("relief_10_m", {}, [*flat[:8], 110.0], None),
         ("relief_10_01_m", {}, [*flat[:8], 110.01], "steep ground"),
     )
     good = {"lat": "10.5", "lon": "-19.5", "height_m": "100.0", "datum": "NAD 83(2011)"}
-    good |= {"on_structure": "no", "condition": "GOOD", "last_seen": "2020"}
+    good |= {"setting": "66", "condition": "GOOD", "last_seen": "2020"}
     rows = [{"pid": name} | good | change for name, change, *_ in asked]
     lines = [",".join(rows[0]), *(",".join(row.values()) for row in rows)]
     measure.MARKS.write_text("\n".join(lines) + "\n")
@@ -195,9 +202,9 @@ def test_each_reason_of_the_rule_refuses_a_mark(measure, capsys):
     assert found == {name: reason for name, _, _, reason in asked}
     # The script asks the same rule. All marks are at one place, so it ends before any miss.
     assert measure.main() == 0
-    counts = {"condition": 3, "other datum": 2, "on a structure": 2, "no height in the file": 2, "steep ground": 1}
+    counts = {"condition": 3, "other datum": 2, "not on the ground": 5, "no height in the file": 2, "steep ground": 1}
     out = capsys.readouterr().out
-    assert "14 given, 4 fit the rule" in out and f"not taken: {counts}" in out and "RESULT not known" in out
+    assert "17 given, 4 fit the rule" in out and f"not taken: {counts}" in out and "RESULT not known" in out
 
 
 def test_it_prints_the_relief_and_the_smallest_limit(measure, monkeypatch, capsys):
@@ -260,14 +267,18 @@ SIDES = "a shift of 5 cells is not seen: north, south, east, west"
         ({}, {"fault": "no_proof"}, OPEN + "the reader says no_proof"),
         ({}, {"sees": 6}, OPEN + SIDES),
         ({"STEEP": 40.0}, {}, PASS),
+        ({"WALL": 40.0}, {}, PASS),
     ],
 )
 def test_what_is_a_pass(measure, monkeypatch, capsys, misses, more, said):
-    """T1 to T8 are taken. T9 fits and is not taken. The steep one is only to read."""
+    """T1 to T8 are taken. T9 fits and is not taken. The steep one and the one in a wall are only
+    to read."""
     places = (NORTH_WEST, NORTH_EAST, SOUTH_WEST, SOUTH_EAST)
     marks = [(f"T{i}", places[i % 4], 100 + 20 * i, misses.get(f"T{i}", 1.0), 3.0) for i in range(1, 10)]
     marks.append(("STEEP", NORTH_EAST, 500, misses.get("STEEP", 1.0), 10.5))
+    marks.append(("WALL", NORTH_EAST, 600, misses.get("WALL", 1.0), 3.0))
     lines, known = run(measure, monkeypatch, capsys, marks, **more)
+    assert f"WALL {misses.get('WALL', 1.0):+.2f} +0.50 3.00 not on the ground" in lines
     assert sum(line.endswith(" not taken") for line in lines) == 1 and len(known) == 8
     assert [line for line in lines if line.startswith("STEEP")] == [
         f"STEEP {misses.get('STEEP', 1.0):+.2f} +0.50 10.50 steep"
