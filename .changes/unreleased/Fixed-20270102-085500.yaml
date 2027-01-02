@@ -1,0 +1,3 @@
+kind: Fixed
+body: "networking: the failover test of the edge may remove its own route again. The ConfigMap of its script no longer has a name that the role lists."
+time: 2027-01-02T08:55:00.000000000Z

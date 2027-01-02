@@ -486,6 +486,17 @@ def test_the_manifests_name_the_same_objects():
     assert policy["spec"]["failurePolicy"] == "Fail"
 
 
+def test_the_script_has_no_name_that_the_role_lists():
+    """kustomize adds the hash of a generated name to each equal entry of
+    resourceNames. The role then permits nothing on the object it meant."""
+    (made,) = yaml.safe_load((HERE / "kustomization.yaml").read_text())["configMapGenerator"]
+    listed = {name for d in manifests("rbac.yaml") if d["kind"] == "Role"
+              for r in d["rules"] for name in r.get("resourceNames", [])}
+    assert program.NEW_ROUTE in listed and made["name"] not in listed
+    (volume,) = [v for v in job()["spec"]["template"]["spec"]["volumes"] if "configMap" in v]
+    assert volume["configMap"]["name"] == made["name"]
+
+
 def test_a_fail_gets_no_second_try():
     doc = job()["spec"]
     assert doc["backoffLimit"] == 1 and "ttlSecondsAfterFinished" not in doc and "activeDeadlineSeconds" not in doc
