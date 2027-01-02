@@ -17,6 +17,7 @@ nor the [dev site](ski-dev.md) uses anything of it.
 | 1, 2 January 2027 | n38w120 | largest miss 3.08 m of the 8 marks taken, 4.48 m of all 19 that fit. The app takes the file from a limit of 3.5 m |
 | 2, 2 January 2027, 04:20 UTC | n40w106 | OPEN, no pass, for a limit of 5 m: largest miss 2.95 m of the 8 marks taken, but 5.31 m of all 125 that fit. The app takes the file from a limit of 3 m, and with 5 m it sees a shift of 5 cells to each side |
 | 3, 2 January 2027, 05:10 UTC | n38w108 | not known: the job completed, but its log was gone before anybody read it. It was to test the limit of 5 m again, with one more rule for the marks |
+| 3 once more, 2 January 2027, 06:40 UTC | n38w108 | the same file and the same rules, because nobody read the log of run 3 |
 
 The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
 ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
@@ -48,7 +49,11 @@ misses, then `WAITS`, and the run fails.
 
 For one run, set `schedule` to a minute of that day and `suspend` to false in one pull
 request. A test holds `suspend`, so that pull request changes the test too. Read the result, then
-set both back:
+set both back.
+
+The cluster deletes a finished pod, and its log, within about 20 seconds (`terminated-pod-gc-threshold`
+in `talos/wsl-02/patches/controlplane.yaml`). So `stay.py` runs `measure.py` and stays for 3 hours after
+its last line, which begins with END. A run that breaks in `fetch` or `convert` does not stay.
 
 ```sh
 kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1

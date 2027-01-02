@@ -2,9 +2,9 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended, after three runs on 2 January 2027, each with its own tile. The schedule has no
-# year, so it must stay suspended. The image of the app must be a release with tnwks-ski-planner
-# PR 55, as this one is.
+# It is on for one run, which repeats the third one: nobody read its log. After it, a pull request
+# suspends it again: the schedule has no year. The image of the app must be a release with
+# tnwks-ski-planner PR 55, as this one is.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -15,9 +15,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ski-elevation-try
 spec:
-  suspend: true
-  # Not a plan: the minute of the third run on 2 January 2027, in UTC.
-  schedule: "10 5 2 1 *"
+  suspend: false
+  # One run: 2 January 2027, 06:40 UTC.
+  schedule: "40 6 2 1 *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
@@ -25,7 +25,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 3600
+      # An hour for the work, and three for the log to stay (stay.py).
+      activeDeadlineSeconds: 14400
       template:
         metadata:
           labels:
@@ -96,7 +97,7 @@ spec:
           containers:
             - name: measure
               image: ghcr.io/it3e/tnwks-ski-planner:0.40.0@sha256:a7cf322e3fd80bfa30a559658584031c416ca1b56250ae8cc2db3060956bf16d
-              command: ["python3", "/scripts/measure.py"]
+              command: ["python3", "/scripts/stay.py"]
               env: *tile
               resources: *room
               securityContext: *closed
