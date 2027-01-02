@@ -1,0 +1,55 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: envoy-gateway
+  namespace: networking
+spec:
+  groups:
+    - name: envoy-gateway
+      rules:
+        - alert: EnvoyGatewayPodsLow
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#envoygatewaypodslow"
+            summary: Envoy Gateway has fewer than 2 ready controller pods
+            description: >-
+              The proxies keep their config while the controller is away. A
+              proxy that restarts in that time does not open its port.
+          expr: |
+            kube_deployment_status_replicas_ready{namespace="networking", deployment="envoy-gateway"} < 2
+            or
+            absent(kube_deployment_status_replicas_ready{namespace="networking", deployment="envoy-gateway"})
+          for: 15m
+          labels:
+            severity: warning
+
+        # The nodes of a site share one machine, so each one shows the memory
+        # of the whole machine: the lowest node, and not the sum.
+        - alert: EdgeSiteMemoryLow
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgesitememorylow"
+            summary: 'The site has {{ $value | humanize1024 }}B of memory available'
+            description: >-
+              The 15-minute mean of the available memory is under 6 GiB. Start
+              no new Gateway on this site.
+          expr: |
+            min(avg_over_time(node_memory_MemAvailable_bytes{job="node-exporter", k8s_cluster="${CLUSTER_NAME}"}[15m])) < 6 * 1024 ^ 3
+          for: 1m
+          labels:
+            severity: warning
+
+        # 2027-03-05, two months before the end of support of v1.10. An
+        # upgrade to a new minor version changes the date.
+        - alert: EnvoyGatewaySupportEnds
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#envoygatewaysupportends"
+            summary: The support of Envoy Gateway v1.10 ends on 2027-05-05
+            description: >-
+              Upgrade to a minor version with support, and change the date of
+              this alert to two months before its end of support.
+          expr: vector(time()) > 1804204800
+          labels:
+            severity: warning

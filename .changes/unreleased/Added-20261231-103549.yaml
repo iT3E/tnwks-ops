@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  Envoy Gateway v1.10.1 on site 1 with a public Gateway, its policies, a test
+  route, alerts and a runbook (docs/operations/envoy-gateway.md). It gets no
+  traffic.
+time: 2026-12-31T10:35:49.000000000Z

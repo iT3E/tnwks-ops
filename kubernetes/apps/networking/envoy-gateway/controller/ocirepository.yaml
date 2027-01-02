@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/ocirepository_v1.json
+# The published chart of the controller. The digest decides what Flux pulls,
+# and the tag names its release.
+#
+# An upgrade changes this pin and the two of ../crds/app/ocirepository.yaml
+# together: the CRDs of Envoy Gateway come from the same package.
+# observability/tests/test_edge_public_gateway.py compares the pins.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: envoy-gateway
+  namespace: networking
+spec:
+  interval: 30m
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: v1.10.1
+    digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+  url: oci://docker.io/envoyproxy/gateway-helm
