@@ -99,6 +99,12 @@ is the one of run 3. This repository is public, so no real place of the planner 
   than 3 hours.
 - **A step that fails says why, with no address:** for the libraries `wrong hash`, `not found`, `no connection`
   and some more, with the name of the library.
+- **One library of the system comes from an other image.** rasterio needs `libexpat.so.1`, and the image of the
+  app does not have it: it is no fault of the app, which does not use rasterio. The step `system` copies it out of an
+  image of the same Debian release, pinned by its digest. Only the steps for the trees see it. The image of
+  the app stays as it is for a job that runs one time.
+- **The libraries are tried before the first photo.** The log names all that the system does not have, and then
+  the one that stopped the import. Such a fault costs the trees and not the ground.
 - **2 GiB of memory** are for the trees. About 1 GiB is computed from the size of the photo, and not
   measured.
 
@@ -109,14 +115,15 @@ i of n is the first line with `--tail` at n - i + 2. One call gives one part: ab
 most. In run 4 a part had 3,000 characters, and nobody could read them whole. The reader takes no log over
 1,048,576 bytes. All parts together are base64 of a `tar.xz`. The whole log stays
 under 1 MB. A place that does not fit comes out with no trees, and if that is still too much, not at all.
-`RESULT` counts what is in the files, and says for each place what is missing and why. With the whole log in one
-file:
+`RESULT` counts what is in the files, and says for each place what is missing and why. Save each
+answer of the reader in a file of its own, the one with the line EXPORT too, or the whole log in one file:
 
 ```sh
-grep -o 'PART [0-9]* .*' log | sort -u | awk '{ printf "%s", $4 }' | base64 -d > land.tar.xz
-sha256sum land.tar.xz   # the one of the line EXPORT
-tar -xJf land.tar.xz
+python3 kubernetes/apps/ski-elevation/read_log.py NEW-FOLDER READ...
 ```
+
+It counts a line only when its CRC-32 is right, so a piece that the reader cut does no harm. It names each
+part that is missing or changed, checks the SHA-256 of all, and only then writes the files.
 
 **What the run does not show:** that the picture is right at a place (the check looks at 8 marks of the
 whole tile), and how the page looks with it. The ground is no avalanche rating.

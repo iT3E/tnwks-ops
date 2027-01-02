@@ -10,13 +10,17 @@
 import base64
 import csv
 import hashlib
+import http.server
 import io
 import json
 import lzma
 import random
 import re
+import subprocess
 import sys
+import sysconfig
 import tarfile
+import threading
 import zlib
 from importlib.util import find_spec, module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -147,7 +151,7 @@ def test_the_tile_the_zone_and_the_marks_fit_together():
     """A new tile changes four things in three files."""
     (job,) = objects("CronJob")
     pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-    fetch, convert = pod["initContainers"]
+    _, fetch, convert = pod["initContainers"]
     (step,) = pod["containers"]
     assert step["env"] == fetch["env"]
     assert {c["resources"]["limits"]["memory"] for c in (fetch, convert, step)} == {"2Gi"}
@@ -161,6 +165,32 @@ def test_the_tile_the_zone_and_the_marks_fit_together():
     marks = list(csv.DictReader(line for line in lines if not line.startswith("#")))
     assert len({m["pid"] for m in marks}) == len(marks) == 114
     assert all(north - 1 <= float(m["lat"]) <= north and west <= float(m["lon"]) <= west + 1 for m in marks)
+
+
+def test_the_library_of_the_system_is_for_the_trees_only():
+    """It comes from a pinned image of the Debian release of our image. No other step sees it."""
+    (job,) = objects("CronJob")
+    pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    system, *others = pod["initContainers"]
+    assert re.fullmatch(r"docker\.io/library/httpd:[\d.]+-trixie@sha256:[0-9a-f]{64}", system["image"])
+    assert system["command"] == ["/bin/sh", "/scripts/system.sh"]
+    for key in ("resources", "securityContext", "volumeMounts"):
+        assert system[key] == others[0][key]
+    for container in (system, *others, *pod["containers"]):
+        assert "LD_LIBRARY_PATH" not in {e["name"] for e in container.get("env", ())}
+
+
+@pytest.mark.parametrize("is_there", [True, False])
+def test_the_copy_of_the_library_never_ends_the_job(tmp_path, is_there):
+    (tmp_path / "from").mkdir()
+    if is_there:
+        (tmp_path / "from/libexpat.so.1.2").write_bytes(b"made up")
+        (tmp_path / "from/libexpat.so.1").symlink_to("libexpat.so.1.2")
+    env = {"FROM": str(tmp_path / "from"), "TO": str(tmp_path / "to"), "PATH": "/usr/bin:/bin"}
+    done = subprocess.run(["/bin/sh", TRY / "app/scripts/system.sh"], env=env, capture_output=True, text=True, check=False)
+    assert (done.returncode, done.stdout) == (0, f"SYSTEM libexpat.so.1: {'copied' if is_there else 'not copied'}\n")
+    made = tmp_path / "to/libexpat.so.1"
+    assert made.exists() == is_there and not made.is_symlink()
 
 
 def test_the_code_is_of_one_commit():
@@ -270,7 +300,7 @@ def job(spots, monkeypatch, capsys):
     sizes: of the ground and of the trees of each place, in bytes that do not pack.
     tree_files: what the tree tool leaves for a place in place of a good file. None is no file."""
 
-    def start(libraries=True, broken=(), no_ground=(), sizes=None, tree_files=None):
+    def start(libraries=True, broken=(), no_ground=(), sizes=None, tree_files=None, imports=True):
         sizes = {"small": (900, 300), "middle": (900, 300), "large": (900, 300)} | (sizes or {})
 
         def tool(what, name, *rest, **env):
@@ -284,8 +314,7 @@ def job(spots, monkeypatch, capsys):
             assert not wants or (spots.WORK / "trees").is_dir()
             folder = Path(rest[rest.index("--out") + 1])
             folder.mkdir(exist_ok=True)
-            refused = place in broken or (tree_files or {}).get(place) is not None
-            if place in no_ground or (wants and refused):
+            if place in no_ground or (wants and place in broken):
                 return False, ""
             has = wants and (spots.WORK / f"trees/{place}.trees.json").exists()
             size = sizes[place][0] + sizes[place][1] * has
@@ -295,6 +324,7 @@ def job(spots, monkeypatch, capsys):
 
         monkeypatch.setattr(spots, "prepare", lambda: True)
         monkeypatch.setattr(spots, "libraries", lambda: libraries)
+        monkeypatch.setattr(spots, "imports", lambda: imports)
         monkeypatch.setattr(spots, "tool", tool)
         code = spots.main()
         text = capsys.readouterr().out
@@ -332,18 +362,102 @@ def test_trees_that_are_not_in_the_files_do_not_count(job):
     assert (len(files["small.bin"]), len(files["middle.bin"])) == (1200, 900)
 
 
-@pytest.mark.parametrize("left", [None, "", "{broken", "{}", "[]", '{"share_under_trees": "x", "photo_year": "2020"}'])
-def test_the_ground_comes_out_when_the_file_about_the_trees_is_missing_or_broken(job, left):
+def tree_file(share):
+    return f'{{"share_under_trees": {share}, "photo_year": "2020"}}'
+
+
+BROKEN = "the file about them is missing or broken, "
+
+
+@pytest.mark.parametrize(
+    ("left", "why"),
+    [
+        *((x, BROKEN) for x in (None, "", "{broken", "{}", "[]", "null", '{"share_under_trees": 0.2}', "[" * 200_000)),
+        *((tree_file(x), "bad share\n") for x in ('"x"', "null", "true", "-0.1", "1.01", "NaN", "Infinity", "9" * 400)),
+        ('{"photo_year": "2020"}', "bad share\n"),
+    ],
+)
+def test_the_ground_comes_out_when_the_file_about_the_trees_is_bad(job, left, why):
     """The tree tool ended with 0 and left no good file. The others and RESULT come out all the same."""
     code, said, files, text = job(tree_files={"middle": left})
     assert (code, said) == (1, "2 of 3; middle: no trees")
     assert (len(files["small.bin"]), len(files["middle.bin"]), len(files["large.bin"])) == (1200, 900, 1200)
-    assert "  trees of middle: the file about them is missing or broken, " in text
+    assert f"  trees of middle: {why}" in text
     assert "  trees of large: 25.0% of the land, photos of 2020\n" in text
 
 
-def test_the_ground_comes_out_also_with_no_libraries(job):
-    assert job(libraries=False)[:2] == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+@pytest.mark.parametrize("fault", ["libraries", "imports"])
+def test_the_ground_comes_out_also_with_no_libraries(job, fault):
+    code, said, files, _ = job(**{fault: False})
+    assert (code, said) == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+    assert {f"{name}.bin" for name in ALL} <= set(files)
+
+
+@pytest.fixture
+def module_that_needs(spots):
+    """A real module for Python, with the name of one library of the system changed in it."""
+
+    def make(name, needs):
+        found = sorted(Path(sysconfig.get_config_var("DESTSHARED") or "/none").glob("_*.so"))
+        found += [Path(x.origin) for x in [find_spec("yaml._yaml")] if x and x.origin]
+        old = b"\0libc.so.6\0"
+        bodies = (file.read_bytes() for file in found)
+        body = next((b for b in bodies if b.count(old) == 1), None)
+        if body is None or not Path("/usr/bin/ldd").exists():
+            pytest.skip("no module here that can be changed")
+        assert len(needs) == len("libc.so.6")
+        (spots.WORK / "lib").mkdir(exist_ok=True)
+        (spots.WORK / f"lib/{name}.so").write_bytes(body.replace(old, b"\0" + needs.encode() + b"\0"))
+
+    return make
+
+
+def test_a_missing_library_of_the_system_has_its_name_in_the_log(spots, monkeypatch, capsys, module_that_needs):
+    """All of them at once in the first line, and the one that stopped the import in the last one."""
+    module_that_needs("made_up", "libq.so.6")
+    module_that_needs("other", "libw.so.7")
+    monkeypatch.setattr(spots, "IMPORTS", ("json", "made_up"))
+    assert spots.imports() is False
+    first, step, why = capsys.readouterr().out.splitlines()
+    assert first == "LIBRARIES that the system does not have: libq.so.6, libw.so.7"
+    assert step.startswith("STEP imports: code 1, ")
+    assert why == "  why: the system has no libq.so.6, at made_up"
+
+
+def test_a_library_that_was_copied_is_found(spots, monkeypatch, capsys, module_that_needs):
+    """LD_LIBRARY_PATH shows the folder of system.sh, to ldd as well."""
+    module_that_needs("other", "libw.so.7")
+    (spots.WORK / "system").mkdir()
+    (spots.WORK / "system/libw.so.7").write_bytes((spots.WORK / "lib/other.so").read_bytes())
+    assert "libw.so.7" not in spots.not_in_the_system()
+    monkeypatch.setattr(spots, "IMPORTS", ("json",))
+    assert spots.imports() is True
+    assert "why:" not in capsys.readouterr().out
+
+
+def test_the_imports_are_the_ones_of_the_tool(spots):
+    """The import step would prove little if the tool takes one more library."""
+    code = (TRY / "app/scripts/tree_cover.py").read_text()
+    found = set()
+    for line in re.findall(r"^(?:import|from) .+", code, re.MULTILINE):
+        words = line.split()
+        if words[1].split(".")[0] in {"numpy", "PIL", "rasterio"}:
+            names = [f"PIL.{x.strip()}" for x in line.partition(" import ")[2].split(",")] if words[1] == "PIL" else [words[1]]
+            found |= set(names)
+        else:
+            assert words[1].split(".")[0] in {*sys.stdlib_module_names, "ski_planner"}, line
+    assert found == set(spots.IMPORTS)
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        ("ImportError: /x/a.so: version `GLIBC_2.99' not found (required by /x/a.so)", "a library of the system is too old, no GLIBC_2.99, at b"),
+        ("ModuleNotFoundError: No module named 'c'", "ModuleNotFoundError, at b"),
+    ],
+)
+def test_an_other_fault_of_an_import(spots, said, why):
+    assert spots.why(1, ["-c"], "AT a\nAT b\n", said) == why
 
 
 def test_a_place_with_no_ground(job):
@@ -352,9 +466,13 @@ def test_a_place_with_no_ground(job):
     assert "small.bin" not in files
 
 
+STAMP = "2027-01-02T13:26:03.123456789+00:00 stdout F "  # the longest that a cluster writes before a line
+
+
 def read_from_the_end(log, tail):
-    """What our log reader gives: over 4,000 characters only the first and the last 2,000."""
-    text = "\n".join(log.splitlines()[-tail:])
+    """What our log reader gives: over 4,000 characters only the first and the last 2,000. Some
+    readers have the time before each line, so the line has to fit with it."""
+    text = "\n".join(STAMP + line for line in log.splitlines()[-tail:])
     return text if len(text) <= 4000 else f"{text[:2000]}\n[cut]\n{text[-2000:]}"
 
 
@@ -365,10 +483,94 @@ def test_each_part_can_be_read_whole_by_its_number(job, middle):
     log += "END spots.py ended with code 0. The log stays for 3 hours.\n"  # as stay.py does
     (head,) = [line for line in log.splitlines() if line.startswith("EXPORT ")]
     count = int(re.search(r"(\d+) parts", head)[1])
-    read = [read_from_the_end(log, count - i + 2).splitlines()[0] for i in range(1, count + 1)]
+    assert len(STAMP) == 45
+    read = [read_from_the_end(log, count - i + 2).splitlines()[0][len(STAMP) :] for i in range(1, count + 1)]
     assert unpacked([head, *read]) == files
     assert count <= 520
-    assert len(log.encode()) < 1_048_576  # over it the reader gives nothing
+    # Over this the reader gives nothing.
+    assert sum(len(STAMP) + len(line) + 1 for line in log.splitlines()) < 1_048_576
+
+
+def test_the_limit_counts_the_end_of_each_line(spots, monkeypatch):
+    for run in ("land", "bare"):
+        (spots.WORK / run).mkdir()
+        (spots.WORK / run / "small.bin").write_bytes(random.Random(1).randbytes(30_000))
+    lines = spots.lines_of(spots.pack({"small": "land"}))
+    assert len(lines) > 20
+    size = len("\n".join(lines) + "\n")
+    for limit, chosen in ((size, {"small": "land"}), (size - 1, {})):
+        monkeypatch.setattr(spots, "MOST_EXPORT", limit)
+        assert spots.choose({"small": "land"})[0] == chosen
+
+
+@pytest.fixture
+def read_log():
+    spec = spec_from_file_location("read_log", TRY / "read_log.py")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def reads(job):
+    """What one reads of a run: an answer for each part, and one for the line EXPORT."""
+    *_, files, log = job(sizes={"middle": (12_000, 300)})
+    log += "END spots.py ended with code 0. The log stays for 3 hours.\n"
+    count = int(re.search(r"(\d+) parts", log)[1])
+    assert count > 5
+    return files, log, [read_from_the_end(log, count - i + 2) for i in range(count + 1)]
+
+
+def saved(folder, texts):
+    files = [folder / f"read-{i}" for i in range(len(texts))]
+    for file, text in zip(files, texts, strict=True):
+        file.write_text(text)
+    return [str(file) for file in files]
+
+
+def test_the_script_puts_the_reads_together(read_log, reads, tmp_path, capsys):
+    files, log, answers = reads
+    assert "[cut]" in answers[1]
+    for name, texts in (("single", answers), ("whole", [log]), ("mixed", [*answers[::-1], log, answers[2]])):
+        assert read_log.main(str(tmp_path / name), *saved(tmp_path, texts)) == 0
+        assert {p.name: p.read_bytes() for p in (tmp_path / name).iterdir()} == files
+        assert capsys.readouterr().out.endswith("all parts are there, and the SHA-256 is right\n")
+
+
+def test_the_script_names_what_is_missing_or_changed(read_log, reads, tmp_path, capsys):
+    _, log, _ = reads
+    lines = log.splitlines()
+    at = {int(x[5:9]): i for i, x in enumerate(lines) if x.startswith("PART ")}
+    lines[at[2]] = lines[at[2]][:-5] + ("A" if lines[at[2]][-5] != "A" else "B") + lines[at[2]][-4:]
+    lines[at[4]] = lines[at[4]][:1000]
+    gone = {at[3], at[max(at)]}
+    out = tmp_path / "out"
+    assert read_log.main(str(out), *saved(tmp_path, ["\n".join(x for i, x in enumerate(lines) if i not in gone)])) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "part 2: changed or cut",
+        "part 3: missing",
+        "part 4: changed or cut",
+        f"part {max(at)}: missing",
+    ]
+    assert not out.exists()
+
+
+def test_the_script_takes_no_reads_of_two_runs(read_log, reads, tmp_path, capsys):
+    _, log, _ = reads
+    body = "QUJD"
+    other = f"PART 0001 {zlib.crc32(body.encode()):08x} {body}"
+    head = next(x for x in log.splitlines() if x.startswith("EXPORT "))
+    wrong = head[:-1] + ("0" if head[-1] != "0" else "1")
+    for texts, said in (
+        ([log, other], "part 1: two different ones"),
+        ([log, wrong], "2 different EXPORT lines"),
+        ([other], "0 different EXPORT lines"),
+        ([log.replace(head, wrong)], "each part is right, and the SHA-256 of all is not"),
+        ([log, other.replace("0001", "9999")], "part 9999: more than the "),
+    ):
+        assert read_log.main(str(tmp_path / "out"), *saved(tmp_path, texts)) == 1
+        assert said in capsys.readouterr().out
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize(
@@ -398,6 +600,9 @@ PIP = {
     "  ERROR: HTTP error 404 while getting https://x.invalid/a.whl?sig=abc": "not found",
     "ERROR: HTTP error 503 while getting https://x.invalid/a.whl?sig=abc": "the host says 503",
     "error: connection-failed\n\n× Failed to connect to x.invalid while fetching https://x.invalid/a\n\nhint: Are you": "no connection",
+    "ERROR: Could not install packages due to an OSError: HTTPSConnectionPool(host='x.invalid', port=443): Max retries "
+    "exceeded with url: /a?sig=abc (Caused by ResponseError('too many 503 error responses'))": "the host says 503",
+    "error: incomplete-download\n\n× Download failed because not enough bytes\n  URL: https://x.invalid/a": "the download broke off",
     "ERROR: a-1.0-cp39-cp39-win32.whl is not a supported wheel on this platform.": "not for this Python",
     "ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device": "the disk is full",
     "ERROR: Exception:\nTimeoutError: https://x.invalid/a?sig=abc timed out": "no answer in time",
@@ -425,6 +630,37 @@ def test_a_wrong_hash_and_a_host_that_is_not_there(spots, monkeypatch, capsys, t
         (tmp_path / "libraries.txt").write_text(f"{address} --hash=sha256:{64 * '0'}\n")
         assert spots.libraries() is False
         assert re.search(rf"^  why: {kind}(, at made[-_]up)?$", capsys.readouterr().out, re.MULTILINE)
+
+
+@pytest.mark.skipif(find_spec("pip") is None, reason="this Python has no pip")
+@pytest.mark.parametrize(("path", "kind"), [("503", "the host says 503"), ("cut", "the download broke off")])
+def test_a_busy_host_and_a_broken_download(spots, monkeypatch, tmp_path, capsys, path, kind):
+    """With the real pip, because its words are not the same as for a 404."""
+
+    class Host(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            self.send_response(503 if path == "503" else 200)
+            self.send_header("Content-Length", "0" if path == "503" else "500000")
+            self.end_headers()
+            if path == "cut":
+                self.wfile.write(b"x" * 1000)
+            self.close_connection = True
+
+    monkeypatch.setattr(spots, "SCRIPTS", tmp_path)
+    for name in ("PIP_RETRIES", "PIP_RESUME_RETRIES"):
+        monkeypatch.setenv(name, "0")
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Host) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        address = f"http://127.0.0.1:{server.server_port}/{path}/made_up-1.0-py3-none-any.whl?sig=abc"
+        (tmp_path / "libraries.txt").write_text(f"{address} --hash=sha256:{64 * '0'}\n")
+        assert spots.libraries() is False
+        server.shutdown()
+    said = capsys.readouterr().out
+    assert re.search(rf"^  why: {kind}(, at made[-_]up)?$", said, re.MULTILINE), said
+    assert "sig=" not in said
 
 
 def test_a_fault_of_a_step_shows_its_kind_and_no_address(spots, capsys):
