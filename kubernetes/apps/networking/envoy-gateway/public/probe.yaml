@@ -1,0 +1,18 @@
+---
+# The test route (test-route.yaml), from inside the cluster. The module
+# accepts a 403 only (monitoring/blackbox-exporter).
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: edge-refusal-public
+  namespace: networking
+spec:
+  jobName: edge-refusal-public
+  interval: 60s
+  module: edge_refusal
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://edge-public.networking.svc.cluster.local/

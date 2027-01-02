@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.872.1 - 2027-01-02
+
+### Fixed
+
+* Two tests no longer fail at random: the setup of the household share policies and the request checks of the seal endpoint
+
+## v2.872.0 - 2027-01-02
+
+### Added
+
+* Envoy Gateway v1.10.1 on site 1 with a public Gateway, its policies, a test route, alerts and a runbook (docs/operations/envoy-gateway.md). It gets no traffic.
+
 ## v2.871.0 - 2027-01-01
 
 ### Added
