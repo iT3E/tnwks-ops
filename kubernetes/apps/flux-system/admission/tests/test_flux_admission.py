@@ -1118,6 +1118,16 @@ class FailoverTest(unittest.TestCase):
                      self.ROUTES, "/apis/apps/v1/namespaces/networking/deployments"):
             self.refused_by_the_role("GET", path)
 
+    def test_the_address_of_a_proxy(self):
+        """One CiliumEndpoint by its name, in one namespace. The kind is not
+        there, so a request that the role permits gets a 404."""
+        path = "/apis/cilium.io/v2/namespaces/{}/ciliumendpoints"
+        one = path.format("networking") + "/proxy"
+        self.assertEqual(self.ask("GET", one)[0], 404)
+        for request in (("GET", path.format("networking")), ("DELETE", one), ("PATCH", one, {}),
+                        ("GET", path.format("selfhosted") + "/proxy")):
+            self.refused_by_the_role(*request)
+
     def test_another_account_is_not_limited(self):
         self.assertEqual(call("DELETE", self.PODS + "/stranger?dryRun=All")[0], 200)
 

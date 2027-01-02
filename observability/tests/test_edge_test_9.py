@@ -115,6 +115,7 @@ class World:
             self.controller(name)
         self.leader, self.replicas, self.born = "controller-a", 2, 0
         self.lease_reads, self.at_the_delete = 0, None
+        self.made, self.endpoints, self.ready_at_deletes = 0, {}, []
         for n in (2, 3):
             self.proxy(f"proxy-{n}", f"127.0.0.{n}", lambda _t: GOOD, 0)
         self.pods["a-stranger"] = self.pod("a-stranger", {"app": "other"}, "127.0.0.9")
@@ -193,6 +194,9 @@ class World:
             self.controller(f"controller-new-{self.born}")
 
     def delete_pod(self, name):
+        if name.startswith("proxy"):
+            self.ready_at_deletes.append(sum(
+                p["status"]["conditions"][0]["status"] == "True" for n, p in self.pods.items() if n.startswith("proxy")))
         del self.pods[name]
         if name in self.proxies:
             self.proxies.pop(name).close()
@@ -202,10 +206,25 @@ class World:
                 self.later(1.0, lambda: setattr(self, "leader", "controller-b"))
 
     def new_proxy(self):
+        """As in the cluster: the CiliumEndpoint has the address first, then
+        the port opens, and then the status of the pod gets the address."""
+        self.made += 1
+        name, address = f"proxy-new-{self.made}", f"127.0.0.{3 + self.made}"
         opens = self.faults.get("opens", 0.4)
+        if isinstance(opens, list):
+            opens = opens[self.made - 1]
         if self.faults.get("stayed_is_deaf") and "controller-a" not in self.pods:
             opens = None  # No pod is left that gives the proxy its config.
-        self.proxy("proxy-new", "127.0.0.4", self.faults.get("answers", lambda _t: GOOD), opens)
+        self.proxy(name, address, self.faults.get("answers", lambda _t: GOOD), opens)
+        status = self.pods[name]["status"]
+        status["conditions"][0]["status"] = "False"
+        if not self.faults.get("early_status"):
+            del status["podIP"]
+        if not self.faults.get("no_endpoint"):
+            self.later(0.05, lambda: self.endpoints.update({name: address}))
+        if opens is not None:
+            self.later(opens + 0.1, lambda: status.update(
+                podIP=address, conditions=[{"type": "Ready", "status": "True"}]))
 
     def accept(self, name):
         if name in self.routes and not self.faults.get("no_status"):
@@ -245,6 +264,10 @@ class World:
             return 200, {}
         if resource == "services":
             return 200, self.services[name]
+        if resource == "ciliumendpoints":
+            if name not in self.endpoints:
+                return 404, {"message": "no such CiliumEndpoint"}
+            return 200, {"status": {"networking": {"addressing": [{"ipv4": self.endpoints[name]}]}}}
         if resource == "pods":
             if verb == "list":
                 wanted = dict(p.split("=") for p in query["labelSelector"][0].split(","))
@@ -276,7 +299,7 @@ def run(certificate, tmp_path, monkeypatch, capsys):
     """Runs the program in a world, and returns its code, its log and the world."""
     (tmp_path / "token").write_text("a stand-in")
     for name, value in {"ACCOUNT": str(tmp_path), "READY": 5, "GONE": 5, "STARTS": 5, "OPENS": 3, "HOLDS": 0.6, "LEADS": 2,
-                        "STATUS": 2, "PAUSE": 0.02, "POLL": 0.05}.items():
+                        "STATUS": 2, "PAUSE": 0.02, "POLL": 0.05, "QUICK": 0.02}.items():
         monkeypatch.setattr(program, name, value)
     for name, value in {**job_env(), "POD_NAME": "a-stranger", "JOB_NAME": "edge-test-9", "JOB_UID": "an-id",
                         "SSL_CERT_FILE": str(certificate / "tls.crt")}.items():
@@ -446,13 +469,69 @@ def test_no_admission_rule_changes_nothing(run):
 @pytest.mark.parametrize(("fault", "reason"), [
     ({"wrong_pod": True}, "controller-a stayed, and not controller-b"),
     ({"stop": True}, "the pod of the test was stopped"),
-    ({"opens": 0}, "the port of the new proxy was open at the first request"),
     ({"stays": None, "stayed_is_deaf": True}, "controller-a is gone and controller-b is the only pod: not in 5 s"),
 ])
 def test_a_run_that_can_not_tell_has_no_result(run, fault, reason):
     code, log, world = run(**fault)
     assert (code, log[-1]) == (program.NO_RESULT, f"NO RESULT: {reason}"), log
     assert clean(world)
+
+
+def deleted(world):
+    """The proxy pods that the program deleted."""
+    return [w[2] for w in world.writes if w[:2] == ("delete", "pods")]
+
+
+@pytest.mark.parametrize("faults", [{"opens": 0}, {"no_endpoint": True}],
+                         ids=["the port opens at once", "only the status of the pod has the address"])
+def test_an_open_port_at_each_first_request_has_no_result(run, faults):
+    code, log, world = run(**faults)
+    assert (code, log[-1]) == (
+        program.USED_UP, "NO RESULT: the port of the new proxy was open at the first request, 3 times"), log
+    assert deleted(world) == ["proxy-2", "proxy-3", "proxy-new-1"]
+    assert world.ready_at_deletes == [2, 2, 2]
+    assert clean(world)
+
+
+def test_one_more_proxy_goes_after_an_open_port(run):
+    code, log, world = run(opens=[0, 0.4])
+    assert (code, log[-1]) == (program.PASS, "PASS"), log
+    assert deleted(world) == ["proxy-2", "proxy-3"] and world.ready_at_deletes == [2, 2]
+    assert sum("requests to the closed port" in line for line in log) == 1
+    assert clean(world)
+
+
+@pytest.mark.parametrize(("answer", "reason"), [
+    ({REFUSED: (200, None)}, "test route gave 200"),
+    ({SIGN_IN: (404, None)}, "sign-in gave 404"),
+], ids=["the first host", "the second host"])
+def test_a_wrong_first_answer_fails_with_an_open_port_too(run, answer, reason):
+    code, log, world = run(opens=0, answers=lambda _t: {**GOOD, **answer})
+    assert code == program.FAIL and log[-1].startswith("FAIL: ") and reason in log[-1], log
+    assert deleted(world) == ["proxy-2"]
+    assert clean(world)
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["is not there", "is refused"])
+def test_the_status_of_the_pod_is_the_second_source(run, refused):
+    def no_right(world):
+        if refused:
+            world.roles = [{**role, "rules": [r for r in role["rules"] if "ciliumendpoints" not in r["resources"]]}
+                           for role in world.roles]
+    code, log, world = run(prepare=no_right, no_endpoint=True, early_status=True)
+    assert (code, log[-1]) == (program.PASS, "PASS"), log
+    assert sum("the CiliumEndpoint can not be read (403 " in line for line in log) == refused
+    assert sum("from the status of the pod" in line for line in log) == 1
+    assert clean(world)
+
+
+def test_the_log_has_the_times_of_the_new_proxy(run):
+    _, log, _ = run()
+    (line,) = [line for line in log if "is seen at" in line]
+    found = re.search(r"proxy-2 is deleted\. After that, proxy-new-1 is seen at ([0-9.]+) s, its address is known at "
+                      r"([0-9.]+) s from its CiliumEndpoint, and the first request goes at ([0-9.]+) s$", line)
+    times = [float(t) for t in found.groups()]
+    assert times == sorted(times) and times[0] > 0
 
 
 def test_a_pod_that_stops_from_before_the_test_has_no_result(run):
@@ -475,6 +554,7 @@ def test_the_manifests_name_the_same_objects():
         ("networking", "deployments/scale", env["CONTROLLER"]), ("networking", "leases", program.LEASE),
         ("networking", "services", env["SERVICE"]), ("networking", "pods", "*"),
         ("networking", "httproutes", env["TEST_ROUTE"].split("/")[1]), ("networking", "httproutes", program.NEW_ROUTE),
+        ("networking", "ciliumendpoints", "*"),
         ("networking", "httproutes", "*"), ("selfhosted", "httproutes", env["SIGN_IN_ROUTE"].split("/")[1])}
     policy, binding = manifests("admission.yaml")
     text = "\n".join(v["expression"] for v in policy["spec"]["validations"])
@@ -497,11 +577,20 @@ def test_the_script_has_no_name_that_the_role_lists():
     assert volume["configMap"]["name"] == made["name"]
 
 
+def test_the_built_role_is_the_role_of_the_file():
+    built = subprocess.run(["kustomize", "build", str(HERE)], capture_output=True, text=True, check=True).stdout
+    roles = [{d["metadata"]["namespace"]: d["rules"] for d in docs if d and d["kind"] == "Role"}
+             for docs in (yaml.safe_load_all(built), manifests("rbac.yaml"))]
+    assert roles[0] == roles[1] and set(roles[0]) == {"networking", "selfhosted"}
+    assert [r for r in roles[0]["networking"] if "ciliumendpoints" in r["resources"]] == [
+        {"apiGroups": ["cilium.io"], "resources": ["ciliumendpoints"], "verbs": ["get"]}]
+
+
 def test_a_fail_gets_no_second_try():
     doc = job()["spec"]
     assert doc["backoffLimit"] == 1 and "ttlSecondsAfterFinished" not in doc and "activeDeadlineSeconds" not in doc
     (rule,) = doc["podFailurePolicy"]["rules"]
-    assert rule == {"action": "FailJob", "onExitCodes": {"operator": "In", "values": [program.FAIL]}}
+    assert rule == {"action": "FailJob", "onExitCodes": {"operator": "In", "values": [program.FAIL, program.USED_UP]}}
 
 
 def test_only_site_1_runs_it_and_it_leaves_nothing_behind():
