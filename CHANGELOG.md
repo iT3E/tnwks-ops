@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.876.0 - 2027-01-02
+
+### Added
+
+* Kustomize components that give a route of the Gateway API its access rule (kubernetes/components/edge-route), and the first route that uses them, of echo-server.
+
 ## v2.875.0 - 2027-01-02
 
 ### Changed
