@@ -8,9 +8,21 @@ utm=/work/utm.tif
 cd /work
 
 gdalinfo --version
+# What the tile says about its own system.
+gdalinfo "$tile" | sed -n '/^Coordinate System/,/^Corner/p'
+
+# The most memory of a program alone, without the file cache. Some versions of this tool print
+# four times the number, so the check has the same number from the kernel (VmHWM) beside it.
+# Without the tool the step goes on.
+if time -f "timer check: %M KiB" awk '/^VmHWM/ { print }' /proc/self/status; then
+  timed() { time -f "$1: most memory %M KiB, %e s" "$@"; }
+else
+  echo "timer check: not usable here"
+  timed() { "$@"; }
+fi
 # -s_srs: the tile says only "NAD 83". That this is the version of 2011 is our
 # assumption (docs/apps/ski-elevation.md).
-gdalwarp -q -s_srs "$SOURCE_CRS" -t_srs "$TARGET_CRS" -tr 10 10 -tap \
+timed gdalwarp -q -s_srs "$SOURCE_CRS" -t_srs "$TARGET_CRS" -tr 10 10 -tap \
   -r bilinear -ot Float32 -dstnodata -9999 -wm 64 --config GDAL_CACHEMAX 64 \
   -co TILED=YES -co COMPRESS=DEFLATE -co PREDICTOR=3 -co BIGTIFF=IF_SAFER \
   "$tile" "$utm"
@@ -25,5 +37,12 @@ gdallocationinfo -valonly -r bilinear -geoloc "$utm" < east_north > converted
 gdallocationinfo -valonly -r bilinear -geoloc "$tile" < lon_lat > original
 
 ls -ln "$tile" "$utm"
-# The most memory of this step, where the kernel tells it.
-cat /sys/fs/cgroup/memory.peak 2>/dev/null || true
+# Nothing is removed from here, so this is also the most disk.
+du -sk /work
+# The peak of the kernel has the file cache in it, which goes when the room is needed. In
+# memory.events, "max" counts how often the limit was hit.
+cd /sys/fs/cgroup
+grep -E '^(anon|file|inactive_file|active_file|slab) ' memory.stat || true
+for name in memory.peak memory.max memory.events; do
+  echo "$name:" $(cat "$name" || true)
+done
