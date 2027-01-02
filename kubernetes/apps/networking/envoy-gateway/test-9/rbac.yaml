@@ -29,6 +29,10 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "patch", "delete"]
+  # The address of a new proxy pod, before its containers start.
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumendpoints"]
+    verbs: ["get"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["httproutes"]
     resourceNames: ["edge-test-public"]
