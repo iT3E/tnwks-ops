@@ -6,7 +6,9 @@ resources:
   - ./rbac.yaml
   - ./job.yaml
 configMapGenerator:
-  - name: edge-test-9
+  # Not a name that the role lists: kustomize adds the hash of this name to each
+  # equal entry of resourceNames, also for another kind.
+  - name: edge-test-9-script
     namespace: networking
     files:
       - scripts/edge_test_9.py
