@@ -18,13 +18,6 @@ resources:
   # listed: a template, listed for one run with the name of a snapshot of
   # the state. It passed on the first snapshot (2026-11-30) and on the
   # snapshot of step 7 of the move of the finance agent (2026-12-01).
-  # The share of the vault of the coordinator: its two volumes on the export
-  # of the vault of main, and their two claims (vault-share/ks.yaml). The
-  # vault server of the route coordinator-vault is still the one of main.
-  - ./vault-share/ks.yaml
-  # The seed of that share (vault-seed/) ran once on 2026-12-06 with
-  # result=ok (434 files, 177 notes). It is not listed: its files stay in
-  # git, the form of the seeds of finance and infra.
   # The sandbox gateway (OpenShell) of the three household agents, with the
   # one sandbox policy of agent/config.
   - ./sandbox-gateway/ks.yaml

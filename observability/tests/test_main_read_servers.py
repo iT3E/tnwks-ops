@@ -130,7 +130,7 @@ def dump(server: str) -> dict:
 
 
 def main_hash() -> str:
-    (key,) = [k for k in route("main-vault")["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == "main"]
+    (key,) = [k for k in route("main-cluster")["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == "main"]
     return key["keyHash"]
 
 
@@ -262,7 +262,7 @@ def load_checks(monkeypatch, servers: str):
     monkeypatch.setenv("OWN_NAMESPACE", "agents-main")
     monkeypatch.setenv("TRUST_DOMAIN_NAMESPACES", "agents-main")
     monkeypatch.setenv("GATEWAY_ONLY_SERVERS", servers)
-    for name in ("MCP_GATEWAY_URL", "VAULT_GATEWAY_URL", "OTHER_VAULT_GATEWAY_URL"):
+    for name in ("MCP_GATEWAY_URL",):
         monkeypatch.delenv(name, raising=False)
     spec = importlib.util.spec_from_file_location("platform_checks_reach", CHECKS)
     module = importlib.util.module_from_spec(spec)

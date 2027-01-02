@@ -27,9 +27,6 @@ USERS = [
     ("networking", "unifi-gdrive-copy", "kubernetes/apps/networking/unifi/app/gdrive-copy.yaml", "CronJob"),
 ]
 SHARES = [
-    "kubernetes/apps/ai/agents/main/vault-share",
-    "kubernetes/apps/ai/agents/finance/vault-share",
-    "kubernetes/apps/ai/agents/household/vault-share",
     "kubernetes/apps/ai/agents/infra/vault-share",
     "kubernetes/apps/ai/agents/infra/workspace-share",
     "kubernetes/apps/ai/agents/household/workspace-share",

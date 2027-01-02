@@ -756,34 +756,21 @@ def firefly_probe() -> None:
 # The gateway probe of a trust domain (finance and main:
 # kubernetes/apps/ai/agents/<domain>/checks/app/mcp-gateway-probe.yaml).
 # MCP_GATEWAY_URL is the route of the domain at the MCP gateway, as its agent
-# calls it, or empty for a domain with a vault route only (main); MCP_SERVER the MCP server behind it (host:port), which no pod but
-# the gateway may reach; GATEWAY_CONFIG the config of the gateway, whose tool
+# calls it, or empty for a domain with no such route; MCP_SERVER the MCP server
+# behind it (host:port), which no pod but the gateway may reach; GATEWAY_CONFIG the config of the gateway, whose tool
 # list the probe key must see. PROBE_KEY may list the tools of the domain
 # and call get_about only; NO_TOOLS_KEY has no tool. Each is a placeholder
 # ("pending") until the owner's values step, and a check that needs it says
-# so and passes. The probe holds no key of an agent. VAULT_GATEWAY_URL and
-# VAULT_SERVER are the vault route of the domain and its vault server; with
-# no VAULT_GATEWAY_URL the probe checks no vault. VAULT_ROUTE is the name of
-# the vault route in the config. On the vault route, PROBE_KEY may list the
-# tools and call get_file_info only, and NO_TOOLS_KEY is not a key at all; a
-# domain with no NO_TOOLS_KEY in its env has no such checks.
-# OTHER_VAULT_GATEWAY_URL and OTHER_VAULT_SERVER are the vault route and the
-# vault server of the other trust domain: the probe key gets a 401 there, and
-# a straight connection is blocked (R6).
+# so and passes. The probe holds no key of an agent.
 # GATEWAY_ONLY_SERVERS are more MCP servers (host:port, separated by commas)
 # that only the gateway may reach: the read servers of main (Design Doc,
-# section 4.2.6). Each is tried straight, as the vault servers are, and only
+# section 4.2.6). Each is tried straight, and only
 # a time out passes: in this cluster a policy drop is silent, while a
 # Service with no ready pod refuses at once. A refusal, an answer and a name
 # that does not resolve each fail.
 MCP_GATEWAY_URL = os.environ.get("MCP_GATEWAY_URL", "")
 MCP_SERVER = os.environ.get("MCP_SERVER", "")
 GATEWAY_CONFIG = os.environ.get("GATEWAY_CONFIG", "")
-VAULT_GATEWAY_URL = os.environ.get("VAULT_GATEWAY_URL", "")
-VAULT_SERVER = os.environ.get("VAULT_SERVER", "")
-VAULT_ROUTE = os.environ.get("VAULT_ROUTE", "finance-vault")
-OTHER_VAULT_GATEWAY_URL = os.environ.get("OTHER_VAULT_GATEWAY_URL", "")
-OTHER_VAULT_SERVER = os.environ.get("OTHER_VAULT_SERVER", "")
 GATEWAY_ONLY_SERVERS = [s.strip() for s in os.environ.get("GATEWAY_ONLY_SERVERS", "").split(",")
                         if s.strip()]
 # BROWSER_GATEWAY_URL is the browser route of the household
@@ -932,8 +919,7 @@ def called(key: str, name: str, arguments: dict, extra: dict | None = None,
 def rule_tools(name: str = "finance") -> list[str]:
     """The tool list of the rule of a route in the config of the gateway
     (its one `mcp.tool.name in [...]` list, as mcp-gateway/tools/mcp_tools.py
-    reads it for the route finance). The route finance-vault has a list of
-    its own."""
+    reads it for the route finance)."""
     with open(GATEWAY_CONFIG) as f:
         route = re.search(rf"(?ms)^  - name: {re.escape(name)}\n.*?(?=^  - name: |\Z)", f.read())
     (names,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", route.group(0), re.DOTALL)
@@ -946,10 +932,6 @@ def mcp_gateway() -> None:
     no_tools_key = os.environ.get("NO_TOOLS_KEY")
     if MCP_GATEWAY_URL:
         domain(check, probe_key, no_tools_key or PENDING)
-    if VAULT_GATEWAY_URL:
-        vault(check, probe_key, no_tools_key)
-    if OTHER_VAULT_GATEWAY_URL:
-        other_vault(check, probe_key)
     for server in GATEWAY_ONLY_SERVERS:
         gateway_only(check, server)
     if BROWSER_GATEWAY_URL:
@@ -1117,57 +1099,6 @@ def domain(check: str, probe_key: str, no_tools_key: str) -> None:
         report(check, "key with no tool: tools/list", "tools: 0", listed(no_tools_key))
         report(check, "key with no tool: read (get_about)", "refused: gateway",
                called(no_tools_key, "get_about", {}))
-
-
-def vault(check: str, probe_key: str, no_tools_key: str | None) -> None:
-    """The vault route of the domain and its vault server. The probe reads
-    the facts of the root of the share only (get_file_info /vault): no note
-    name and no note text."""
-    host, port = VAULT_SERVER.rsplit(":", 1)
-    report(check, "vault server, direct from a pod that is not the gateway", "blocked",
-           reach(host, int(port)))
-    report(check, "vault: no key: tools/list", "refused: HTTP 401", listed(None, VAULT_GATEWAY_URL))
-    report(check, "vault: a key that is not in the config: tools/list", "refused: HTTP 401",
-           listed(secrets.token_hex(32), VAULT_GATEWAY_URL))
-    if probe_key == PENDING:
-        report(check, "vault: probe key", SKIPPED, SKIPPED)
-    else:
-        want = rule_tools(VAULT_ROUTE)
-        got = listed_names(probe_key, VAULT_GATEWAY_URL)
-        report(check, f"vault: probe key: lists the {len(want)} tools of the rule", "same",
-               "same" if got == want else
-               f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
-        for target, tool, arguments, expected in (
-                ("vault: probe key: the facts of the root (get_file_info /vault)",
-                 "get_file_info", {"path": "/vault"}, "reached: ok"),
-                ("vault: probe key: a write (write_file), not the probe's",
-                 "write_file", {"path": "/vault/probe.md", "content": "probe"}, "refused: gateway"),
-                ("vault: probe key: a move (move_file), off every rule",
-                 "move_file", {"source": "/vault/a", "destination": "/vault/b"},
-                 "refused: gateway")):
-            report(check, target, expected, called(probe_key, tool, arguments, url=VAULT_GATEWAY_URL))
-    if no_tools_key is None:
-        return
-    if no_tools_key == PENDING:
-        report(check, "vault: key with no tool", SKIPPED, SKIPPED)
-    else:
-        report(check, "vault: key with no tool: tools/list", "refused: HTTP 401",
-               listed(no_tools_key, VAULT_GATEWAY_URL))
-
-
-def other_vault(check: str, probe_key: str) -> None:
-    """The vault of the other trust domain: a key of this domain gets a 401
-    on its route, and no pod of this domain reaches its server straight
-    (Design Doc, section 4.2.5, "One trust domain can not reach the
-    other")."""
-    host, port = OTHER_VAULT_SERVER.rsplit(":", 1)
-    report(check, "other vault server, direct from this trust domain", "blocked",
-           reach(host, int(port)))
-    if probe_key == PENDING:
-        report(check, "other vault: probe key", SKIPPED, SKIPPED)
-    else:
-        report(check, "other vault: probe key: tools/list", "refused: HTTP 401",
-               listed(probe_key, OTHER_VAULT_GATEWAY_URL))
 
 
 def session_request(key: str | None, body: dict, session: str | None = None,

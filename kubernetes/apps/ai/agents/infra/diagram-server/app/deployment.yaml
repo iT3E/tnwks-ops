@@ -58,7 +58,7 @@ spec:
               port: http
             periodSeconds: 10
             timeoutSeconds: 2
-          # Unlike the vault server, no share to wait for: a process that
+          # It has no share to wait for: a process that
           # stops answering is restarted. A generous window, so a render
           # under load never trips it.
           livenessProbe:

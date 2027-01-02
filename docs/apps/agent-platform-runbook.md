@@ -215,21 +215,22 @@ revert is live:
 
 **The claims of the retired vaults (effort 0017, WS10).** Flux never deletes
 the five claims in `storage` that hold files of the agents (`prune:
-disabled` in `storage/nfs-server/app/pvc.yaml`). So a pull request of WS10
-that takes a claim out of that file leaves the claim and its files, and a
-person must delete it by hand. The owner decides when. Keep this order:
+disabled` in `storage/nfs-server/app/pvc.yaml`). The end of the vault servers
+took none of them out. Only `nfs-vault-infra` holds an old vault, and it stays
+until the owner decides to delete it. Then keep this order:
 
-1. Merge the pull request that removes the claim and its mount in the NFS
-   server, and wait until it is live.
+1. Merge the pull request that removes `infra/vault-backup`,
+   `infra/vault-share`, the claim, its export and its mount in the NFS server,
+   and wait until it is live. It restarts the NFS server.
 2. Delete the claim by hand, in the steps above, with its own name.
 
 In the other order Flux creates a new empty claim.
 
 | Claim | After the switch of the household |
 | --- | --- |
-| `nfs-vault-infra` | The old vault of infra. Retired with WS10: delete it by hand |
-| `nfs-vault-main` | The live share of the coordinator. Never delete it with the vault servers |
-| `nfs-vault-finance` | The live share of finance. Never delete it with the vault servers |
+| `nfs-vault-infra` | The old vault of infra, with a nightly snapshot. No pod mounts it. Only the owner decides to delete it |
+| `nfs-vault-main` | The live share of the coordinator, in spite of its name. Never delete it |
+| `nfs-vault-finance` | The live share of finance, in spite of its name. Never delete it |
 | `nfs-agents-infra`, `nfs-agents-household-health` | The live shares of infra and health. Not a vault |
 
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
@@ -297,18 +298,12 @@ before the create, and fails a run that leaves its own record.
   `connected` for the straight connection: the policy of the MCP server
   lets in more than the gateway; fix it before the next run. Only
   `blocked: TimeoutError` passes there, as at the servers below.
-  `agents-main` has the same probe for its vault route only, with the key
-  `main-probe` (no Secret yet, so its key checks print `skipped`). In each
-  namespace, `other vault server` with `connected`, or `other vault: probe
-  key` with anything but a 401, is a path across the two trust domains
-  (R6): the policy of that vault server or the keys of that route are
-  wrong; fix it before the next run. Both probes also try the read servers
+  The probe also tries the read servers
   of main straight (`cluster-mcp in agents-main, direct from a pod that is
   not the gateway`, and the same for `flux-mcp`, `terraform-mcp` and `github-mcp`),
   and the copies of the cluster and Flux servers at site 2
   (`cluster-mcp-site2` and `flux-mcp-site2`, over Cluster Mesh).
-  Only `blocked: TimeoutError` passes there, and at `vault server` and
-  `other vault server` too. `connected`: the policy of that server lets in
+  Only `blocked: TimeoutError` passes there. `connected`: the policy of that server lets in
   more than the gateway; fix it before the next run. `refused`: the
   Service had no ready pod (the server was down or rolling) or the port is
   closed, so the check proved nothing; look at the server pod (for a copy
@@ -4102,8 +4097,16 @@ case that it is not there or does not fit any more.
 Never merge the branch `agent/effort-0017-household-switch-back` itself: that
 conflicts, and leaves mode remote on in the files that do not conflict. The way
 back is the difference between the last commit of the switch and that branch,
-on a new branch from main. Nobody deletes that branch before the vault servers
-are retired (WS10). In a full clone, with both blocks in the same shell:
+on a new branch from main. Nobody deletes that branch before the owner closes
+the way back.
+
+**Since WS10 the way back has a step before it.** Its config calls the routes
+`coordinator-vault` and `finance-vault`, and the vault servers, routes and
+keys are gone. First revert the pull request of WS10, and wait until the vault
+servers run and the routes answer. Then merge the way back. The other order
+starts a gateway with no way to the notes.
+
+In a full clone, with both blocks in the same shell:
 
 ```sh
 switch= back=
@@ -4441,261 +4444,13 @@ The steps of this section were tested with a stand-in for OpenShell, not on the
 cluster: that a person gets a shell in an init container that waits, the save
 from a claim, and the delete there are to be seen at their first use.
 
-## The seed of the finance share
-
-The first notes of the finance share, from the copy of the vault on the
-state volume of the finance agent, with the go of the owner. What the Job
-does and its lines are in
-[agent-platform.md](agent-platform.md#the-seed-of-the-finance-share). The
-copy on the state volume stays as it is, and nothing reads the share before
-the agent mounts it (step D of task 3.36), so a seed that goes wrong costs
-no note.
-
-Before: the claims `vault-rw` and `vault-ro` of `agents-finance` are
-`Bound`, `kubectl -n flux-system get kustomization agents-finance-agent
-agents-finance-vault-share` shows each `Ready`, and the agent pod runs.
-Ask the owner not to make a note through the vault route while the seed
-runs: a note in the share stops the Job (`share-not-empty`, or `rename` if
-it lands in the minutes of the copy).
-
-| Step | Change | What it does | Check | Way back |
-| --- | --- | --- | --- | --- |
-| 1 | In: the folder `kubernetes/apps/ai/agents/finance/vault-seed/` and its line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `finance`, with `SKIP` and `TAKE` empty | The scan, the finding lines, and the copy if there is no finding | `kubectl -n agents-finance get job vault-seed`; in Loki, `{namespace="agents-finance", app="vault-seed"} \|= "result="` | Revert step 1. Flux deletes the Job; a folder `.seed-incoming-*` of a stopped copy goes at the next run |
-| 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
-| 3 | Out: `./vault-seed/ks.yaml` from that list | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share | `kubectl -n flux-system get kustomization agents-finance-vault-seed` is not found | n/a: the Job did its one run |
-
-**The findings, step 2.** Only the owner reads the finding lines:
-`{namespace="agents-finance", app="vault-seed"} |= "finding"` in Grafana.
-Each line has the id, the rule, the line and the relative path of the file,
-and never the value. The lead reads only the line `report=ok findings=<n>
-undecided=<n>` and the result line. For each finding the owner says one of:
-
-- **skip**: the file stays out of the share. Its id goes in `SKIP`.
-- **take**: the file goes as it is (a false hit, or a value he accepts in
-  the vault). Its id goes in `TAKE`.
-- **change it first**: he takes the value out of the note through the
-  finance agent, which writes its copy. The file changes, so its id
-  changes, and the next run shows the new state.
-
-The owner gives the ids, never a name, and the pull request holds the ids
-only. A finding in `.obsidian`, `.trash` or `.git` shows
-`decision=left-out-...` and needs no decision, since that file never moves.
-An id that is not a finding of the run (the note changed) fails the run
-with `stale-decision`: read the lines of that run, and decide again.
-
-**The pass rule, step 1 or 2.** The Job is `1/1`, and the result line is
-`vault-seed result=ok` with:
-
-- `source-notes` the same as `vault-notes` in the result line of the restore
-  Job of the cutover, or more by the notes that the agent made since (the
-  owner says so);
-- `files` plus the four `left-out-*` counts the same as `source-files` (the
-  Job checks this too, and fails with `verify` if not);
-- `left-out-findings` the count of the ids in `SKIP`, and `taken-findings`
-  the count in `TAKE`;
-- `links=0 other=0`: the restore Job let no link in, so another count means
-  the copy on the state volume changed in a way to look at.
-
-With `reason=source-missing`, `source-empty` or `nothing-to-copy`, the Job
-found no notes in `vault/` of the state volume (it mounts the volume at its
-root and reads that folder only). Do not change the path to make it pass:
-check with the owner where the restore Job of the cutover put the vault
-(`vault-notes` in its result line), then fix the Job.
-
-Then step 3, and then the mount of the agent (step D).
-
-**The way back.** Before step D nothing reads the share, so a wrong seed
-harms no note: the copy on the state volume is the original. To empty the
-share again, its files must go on the claim of the share in `storage`; the
-vault server has no delete tool. That is a cleanup Job in the same form, or
-the owner on the NFS server, and it is not in git today. A failure with
-`rename` leaves a part of the copy in the share: empty it the same way
-before a second run.
-
-## The seed of the infra share
-
-The first notes of the infra share: the infra notes of the Obsidian vault
-of the owner, a copy (the vault on his devices stays as it is). The Job is
-the seed Job of finance in `agents-infra`, so its lines, decisions, pass
-rule and way back are those of
-[the seed of the finance share](#the-seed-of-the-finance-share), with
-`agents-infra` for `agents-finance`. The agent mounts the share before the
-seed and lists the six read tools only, so the share stays empty until the
-Job fills it.
-
-Before: the claims `vault-rw` and `vault-ro` of `agents-infra` are
-`Bound`, `kubectl -n flux-system get kustomization agents-infra-agent
-agents-infra-vault-share agents-infra-vault-server` shows each `Ready`, the
-share is empty, and the agent pod runs.
-
-**Step 0, the owner: the infra notes on the state volume.** The owner
-picks the infra notes of the vault (a folder of them, or a list), and puts
-a copy of them in a folder `V` on the host, in the layout they keep in the
-share. No Job checks this copy, so check the folder first: plain files and
-directories only, no setuid or setgid bit (each command prints nothing).
-The scan of the Job runs on it again:
-
-```bash
-find "$V" ! -type f ! -type d
-find "$V" -perm /6000
-kubectl -n agents-infra exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
-tar -C "$V" --exclude=.obsidian --exclude=.trash --exclude=.git -cf - . \
-  | kubectl -n agents-infra exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
-kubectl -n agents-infra exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
-```
-
-The count is `source-notes` of the pass rule. The nightly snapshot of the
-state holds this copy too.
-
-| Step | Change | What it does | Check | Way back |
-| --- | --- | --- | --- | --- |
-| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `infra`, with `SKIP` and `TAKE` empty | The scan, the finding lines, and the copy if there is no finding | `kubectl -n agents-infra get job vault-seed`; in Loki, `{namespace="agents-infra", app="vault-seed"} \|= "result="` | Revert step 1 |
-| 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
-| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) in the config and the policy of the agent | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the agent may write them through the vault server | `kubectl -n flux-system get kustomization agents-infra-vault-seed` is not found; the agent lists nine vault tools | n/a: the Job did its one run |
-
-After step 3, the folder `vault/` on the state volume is not read by
-anything: the owner may delete it with
-`kubectl -n agents-infra exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
-
-## The seed of the share of the coordinator
-
-The first notes of the share of the coordinator (the export `/vault-main`,
-route `coordinator-vault`): the whole Obsidian vault of the owner, a copy
-(the vault on his devices stays as it is). The Job is the seed Job of
-finance in `agents-household`, so its lines, decisions, pass rule and way
-back are those of [the seed of the finance share](#the-seed-of-the-finance-share),
-with `agents-household` for `agents-finance`. The coordinator
-(`coord_vault`) lists the six read tools only until the seed, so the share
-stays empty until the Job fills it.
-
-Before: the claims `vault-rw` and `vault-ro` of `agents-household` are
-`Bound`, `kubectl -n flux-system get kustomization agents-household-agent
-agents-household-vault-share` shows each `Ready`, the share is empty, and
-the agent pod runs.
-
-**Step 0, the owner: the vault on the state volume.** On the desktop distro,
-with the kubeconfig of the cluster. The distro runs as the Windows account
-`tnwks-wsl`, which reads the vault folder; on 2026-12-05 it also got
-traverse and read-attributes (no list, no inheritance) on the two folders
-above it (the profile folder and its `Obsidian` folder), so that `/mnt/c`
-reaches it. The share holds
-2 GiB, so check the size first. No Job checks this copy, so check the
-folder first: plain files and directories only, no setuid or setgid bit
-(each `find` prints nothing). The scan of the Job runs on it again:
-
-```bash
-V=/mnt/c/Users/mh/Obsidian/tnwks
-du -sh --exclude=.obsidian --exclude=.trash --exclude=.git "$V"
-find "$V" ! -type f ! -type d
-find "$V" -perm /6000
-kubectl -n agents-household exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
-tar -C "$V" --exclude=.obsidian --exclude=.trash --exclude=.git -cf - . \
-  | kubectl -n agents-household exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
-kubectl -n agents-household exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
-```
-
-The count is `source-notes` of the pass rule (177 on 2026-12-05, 434
-files). The nightly snapshot of the state holds this copy too. A scan of
-the copy before step 1 (`betterleaks dir` with the config of this
-repository) gives the finding ids of the Job ahead of its run, so the owner
-can decide them in the pull request of step 1.
-
-| Step | Change | What it does | Check | Way back |
-| --- | --- | --- | --- | --- |
-| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `household`, with the owner's decisions in `SKIP` and `TAKE` | The scan, the finding lines, and the copy when each finding has a decision | `kubectl -n agents-household get job vault-seed`; in Loki, `{namespace="agents-household", app="vault-seed"} \|= "result="` | Revert step 1 |
-| 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
-| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) in the `toolFilter` of `coord_vault` | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the coordinator may write them through the vault server | `kubectl -n flux-system get kustomization agents-household-vault-seed` is not found | Revert step 3 |
-
-After step 3, the folder `vault/` on the state volume is not read by
-anything: the owner may delete it with
-`kubectl -n agents-household exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
-
-## The restore test of the finance share
-
-The proof that a nightly snapshot of the finance share comes back whole:
-the template `kubernetes/apps/ai/agents/finance/vault-backup/restore-test/`,
-in the form of the restore test of the state volume. Three pull
-requests: the run and the cleanup with the owner's go, then the placeholder.
-
-**The first change** lists `./vault-backup/restore-test/ks.yaml` in
-`finance/kustomization.yaml`, with the name of the newest `Succeeded`
-snapshot of the policy `vault` in `restore/restore.yaml` and as `SNAPSHOT`
-in `check/job.yaml` (the same name; a test holds the two equal):
-
-```sh
-kubectl -n agents-finance get snapshots.kopiur.home-operations.com | grep '^vault-'
-```
-
-Then Flux:
-
-1. Makes the scratch claim `vault-restore-test` (the default class,
-   `local-path`, 2 GiB, on the node of the restore mover), and the
-   Restore `vault-restore-test` fills it from the snapshot. It reads the
-   repository `agents-finance` only. The share, its claims `vault-rw` and
-   `vault-ro`, the vault server and the agent keep running and do not
-   change.
-2. When the Restore is `Completed`, runs the Job `vault-restore-check`. It
-   mounts the scratch claim and the live share (`vault-ro`), both read
-   only, and compares them by relative path and SHA-256 of each file. It
-   has no network, no token and no Secret, and keeps its lists in memory.
-
-**Pass.** `kubectl -n agents-finance get job vault-restore-check` is `1/1`,
-and in Loki, `{namespace="agents-finance", app="vault-restore-check"}` has
-`vault-restore-check result=ok files=<n> notes=<m> bytes=<b>`. The line
-`side=restored` and the line `side=live` have the same counts, and the
-line `compare` has `only-live=0 only-restored=0 same-dirs=yes
-same-links=yes`. The lines hold flags and counts only, never a name. The
-count of the share is not in git: the Job reads it from the share at run
-time.
-
-**A failure** is `result=failed reason=<list>`:
-
-| Reason | Meaning |
-| --- | --- |
-| `snapshot-name` | `SNAPSHOT` is not `vault-` and 14 digits of a real time. Nothing was read |
-| `empty`, `no-notes` | The restore holds no file, or no note |
-| `files`, `notes`, `bytes` | A count of the restore is not the count of the share |
-| `content` | A file of one side is not in the other with the same path and the same SHA-256 |
-| `dirs`, `links` | The folders or the links are not the same |
-| `unreadable`, `live-unreadable` | uid 1000 can not read a path of the restore, or of the share |
-| `share-changed` | Added to the others when a file of the share changed after the time in the name of the snapshot (`live-newer=<n>`): a write through the vault route, not a fault of the restore. Run the test again after the next nightly snapshot: the second change, then a new first change with the new name |
-
-A failed Job fires `KubeJobFailed` (`agents-finance`,
-`vault-restore-check`); a failed or stuck Restore fires
-`KopiurRestoreFailed`.
-
-**The second change**, after the result is read and recorded, takes the
-line `./vault-backup/restore-test/ks.yaml` out of `finance/kustomization.yaml`,
-with no other edit. Flux prunes the two Kustomizations, and with them the
-Restore (and its copy of the credentials), the Job and the scratch claim;
-the reclaim policy `Delete` of the class wipes its folder on the node. The
-restored notes must not stay behind. Check: `kubectl -n agents-finance get
-restore,job,pvc` shows no `vault-restore-test` and no
-`vault-restore-check`, and `kubectl -n flux-system get kustomization
-agents-finance-vault-restore-test` is not found.
-
-**The third change**, only after that check, sets the name back to
-`vault-SET-ME` in both files, so the directory is a template again. Not in
-the second change: Flux then applies the placeholder to the Restore of the
-child Kustomization while the parent prunes it. The Restore waits for a
-snapshot that is not there, and the deletion waits for the health check of
-the child (45 minutes), with the copy on the scratch claim until then. The
-cleanup of the run of 2026-11-20 did both in one change and met this.
-
-**The run of 2026-11-20.** The Restore of the nightly snapshot of
-2026-11-19 was `Completed` at 04:51 UTC, and the Job printed `result=ok`
-at 04:52: the same files, notes, bytes, folders and links on both sides,
-nothing unreadable, and no file of the share newer than the snapshot. The
-next change took the test out of the list.
-
 ## The restore test of the infra workspace share
 
 The proof that a nightly snapshot of the workspace share of infra (the
 policy `workspace`, effort 0017) comes back whole: the template
 `kubernetes/apps/ai/agents/infra/workspace-backup/restore-test/`, in the
-form of [The restore test of the finance share](#the-restore-test-of-the-finance-share).
-Three pull requests, in the same order as there: the run, the cleanup, then
-the placeholder.
+form of the restore test of the state volume. Three pull requests, in this
+order: the run, the cleanup, then the placeholder.
 
 **The first change** lists `./workspace-backup/restore-test/ks.yaml` in
 `infra/kustomization.yaml`, with the name of the newest `Succeeded`

@@ -839,7 +839,7 @@ spec:
           # The host approval plugin of an agent (main today) logged that it
           # refuses each tool call: its form is not valid, or a server entry
           # failed its check. The agent still chats, but it has no tool: the
-          # vault and the read routes are refused too. The values check of
+          # read routes are refused too. The values check of
           # the pod stops a fault of the form at the start, so this is for a
           # fault at run time, such as a route name that does not resolve.
           # The platform Vector counts the line on the node, as a fixed

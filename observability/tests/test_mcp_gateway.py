@@ -83,8 +83,8 @@ def gateway_image() -> str:
 
 def probe_env() -> dict:
     """The names of the route finance that the lab gives its fake servers: the
-    route and its MCP server as the gateway config names them, the vault of
-    main and the read servers of main (the env of the gateway probe of the
+    route and its MCP server as the gateway config names them, and the read
+    servers of main (the env of the gateway probe of the
     standalone finance agent, which was removed on 2026-12-09)."""
     (target,) = route("finance")["backends"][0]["mcp"]["targets"]
     server = target["mcp"]["host"].removeprefix("http://").removesuffix("/mcp")
@@ -93,7 +93,6 @@ def probe_env() -> dict:
             ("cluster-mcp-site2.agents-main", 8080), ("flux-mcp-site2.agents-main", 8080)]
     return {"MCP_GATEWAY_URL": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
             "MCP_SERVER": server,
-            "OTHER_VAULT_SERVER": "vault-server.agents-main.svc.cluster.local:8080",
             "GATEWAY_ONLY_SERVERS": ",".join(f"{name}.svc.cluster.local:{port}" for name, port in only)}
 
 
@@ -162,22 +161,22 @@ def route_clients() -> dict[str, set[str]]:
 # 0007, section 4.1.1), and the routes of each. The old clients main and
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
-    "coordinator": {"coordinator-vault", "household-hass", "household-hass-ask",
+    "coordinator": {"household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar", "household-mealie"},
-    # From step 9 of the move of finance (WS7): the routes finance and
-    # finance-vault, as the finance agent of agents-finance. The stub route
-    # went with the stub at step 13.
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    # From step 9 of the move of finance (WS7): the route finance, as the
+    # finance agent of agents-finance. The stub route went with the stub at
+    # step 13.
+    "household-finance": {"finance", "household-browser"},
     "health": {"household-browser"},
-    "household-probe": {"coordinator-vault", "household-browser", "household-hass", "household-hamcp",
+    "household-probe": {"household-browser", "household-hass", "household-hamcp",
                         "household-calendar", "household-mealie"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
-              "infra-vault", "infra-diagram", "infra-hass"},
+              "infra-diagram", "infra-hass"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-                    "infra-grafana", "infra-github-read", "infra-vault", "infra-diagram", "infra-hass"},
+                    "infra-grafana", "infra-github-read", "infra-diagram", "infra-hass"},
 }
 
 
@@ -191,7 +190,7 @@ def test_each_new_client_has_its_routes_only():
     for name, c in clients.items():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
-        if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+        if name in ("household-browser", "household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar", "household-mealie"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
@@ -232,10 +231,10 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     target change. The Grafana route is new in infra, with no route of main
     (test_infra_grafana_server.py). The GitHub read route of infra is the
     route of main with no guardrail; the Flux routes of infra add four
-    writes and a guard. The vault route of infra is main-vault."""
+    writes and a guard."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
              if r["name"].startswith("infra-") and r["name"] not in GITHUB_OF_INFRA]
-    assert len(pairs) == 10
+    assert len(pairs) == 9
     for mine, theirs in pairs:
         # New in infra, with no route of main: the Grafana route, the
         # diagram route (test_infra_diagram_server.py) and the Home
@@ -261,18 +260,6 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
                 rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
                 assert found == 1, (mine, w)
         theirs = route(theirs)
-        if mine == "infra-vault":
-            # The probe of main may also read the facts of the root of its
-            # share; the probe of infra lists only, as on each read route.
-            theirs = json.loads(json.dumps(theirs))
-            rule = theirs["policies"]["mcpAuthorization"]["rules"][0]
-            rule["allow"], found = re.subn(
-                r'\(mcp\.methodName == "tools/list" \|\| mcp\.tool\.name == "get_file_info"\)',
-                'mcp.methodName == "tools/list"', " ".join(rule["allow"].split()).replace("( ", "(").replace(" )", ")"))
-            assert found == 1
-            r = json.loads(json.dumps(r))
-            rule = r["policies"]["mcpAuthorization"]["rules"][0]
-            rule["allow"] = " ".join(rule["allow"].split()).replace("( ", "(").replace(" )", ")")
         assert without_keys(r, "infra") == without_keys(theirs, "main"), mine
     theirs = json.loads(json.dumps(route("main-github")))
     del theirs["policies"]["mcpGuardrails"]
@@ -297,14 +284,8 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
                               '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list") )'), mine
 
 
-def test_the_household_routes_are_those_of_main_with_the_household_keys():
-    vault, browser = route("coordinator-vault"), route("household-browser")
-    # The one writer of /vault-main until agents-main goes (WS8, step 8.7).
-    assert vault["backends"] == route("main-vault")["backends"]
-    assert vault["backends"][0]["mcp"]["targets"][0]["mcp"]["host"] == (
-        "http://vault-server.agents-main.svc.cluster.local:8080/mcp")
-    assert vault["policies"]["mcpAuthorization"] != route("main-vault")["policies"]["mcpAuthorization"]
-    assert rule_list("coordinator-vault") == rule_list("main-vault") == rule_list("finance-vault")
+def test_the_browser_route_takes_finance_and_health_and_lists_for_the_probe():
+    browser = route("household-browser")
     allow = " ".join(browser["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
     assert allow.endswith('] && ( apiKey.client == "household-finance" || '
                           'apiKey.client == "health" || '
@@ -328,7 +309,7 @@ def test_each_key_is_a_hash_and_each_placeholder_matches_no_value():
             assert set(k) == {"keyHash", "metadata"}, "no key value in the config"
             assert PLACEHOLDER.match(k["keyHash"]) or HASH.match(k["keyHash"]), k["keyHash"]
             # One client may have its key on two routes (the finance agent on
-            # finance and finance-vault); two clients never share a hash.
+            # finance and household-browser); two clients never share a hash.
             client = k["metadata"]["client"]
             assert seen.setdefault(k["keyHash"], client) == client, "each client has a hash of its own"
             for value in ("", "pending", "none", "SET-ME", "changeme"):
@@ -497,9 +478,6 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
         for p in peers(rule):
             out[who(p)] = ports(rule)
     assert out == {("agents-finance", "firefly-mcp"): ["3000"],
-                   ("agents-finance", "vault-server"): ["8080"],
-                   ("agents-main", "vault-server"): ["8080"],
-                   ("agents-infra", "vault-server"): ["8080"],
                    # The read servers of main (test_main_read_servers.py).
                    ("agents-main", "cluster-mcp"): ["8080"],
                    ("agents-main", "flux-mcp"): ["8080"],
@@ -513,9 +491,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # (test_main_read_servers_site2.py).
                    ("agents-main", "cluster-mcp-site2"): ["8080"],
                    ("agents-main", "flux-mcp-site2"): ["8080"],
-                   # The servers of infra, the same as those of main. The
-                   # route coordinator-vault takes the vault server of main
-                   # until agents-main goes (WS8, step 8.7).
+                   # The servers of infra, the same as those of main.
                    ("agents-infra", "cluster-mcp"): ["8080"],
                    ("agents-infra", "flux-mcp"): ["8080"],
                    ("agents-infra", "cluster-mcp-site2"): ["8080"],
@@ -727,9 +703,7 @@ def lab():
         # test_main_read_servers.py). Its listener never accepts, and one
         # connection of its own fills its queue: the kernel then drops each
         # SYN.
-        # The vault server of main, the other trust domain of this probe, has
-        # no container in this lab: its name goes to the dropper too.
-        aliases = [x for s in [*probe_env()["GATEWAY_ONLY_SERVERS"].split(","), probe_env()["OTHER_VAULT_SERVER"]]
+        aliases = [x for s in probe_env()["GATEWAY_ONLY_SERVERS"].split(",")
                    for x in ("--network-alias", s.rsplit(":", 1)[0])]
         run([tool, "run", "-d", "--name", names["dropper"], "--network", front, *aliases,
              "--read-only", "--cap-drop", "ALL", "--user", "65534", python, "python3", "-I", "-c", DROPPER])
@@ -1014,8 +988,7 @@ print(json.dumps(out))
 def test_each_new_key_is_taken_on_its_routes_only(lab):
     """The key of each new client is refused (401) on each route that is not
     its own, and taken on each of its own routes. The key of the finance
-    agent of the household is taken on the routes finance and finance-vault
-    from step 9 of the move of finance."""
+    agent of the household is taken on the route finance from step 9 of the move of finance."""
     routes = [r["name"] for r in config()["routes"]]
     keys = {c: lab["keys"][c] for c in NEW_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
@@ -1029,7 +1002,6 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
             else:
                 assert value == "refused: HTTP 401", (client, name, value)
     assert got["household-finance finance"] != "refused: HTTP 401"
-    assert got["household-finance finance-vault"] != "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)
 
 
