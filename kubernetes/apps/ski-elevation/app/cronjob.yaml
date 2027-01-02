@@ -47,7 +47,7 @@ spec:
                 value: "1"
           initContainers:
             - name: fetch
-              image: ghcr.io/it3e/tnwks-ski-planner:0.35.1@sha256:146f54bcc50853ecdae1594188b8edf0b51e6ff73f478e993b11f4e7815b6c9a
+              image: ghcr.io/it3e/tnwks-ski-planner:0.39.0@sha256:9680a32df05ea81bfb4533ce80d7bc5a794aa18bdd6f61eb2b12b6489d8a7add
               command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
               env: &tile
                 # A dated file, so it stays the same. The size and the ETag are of its store.
@@ -93,7 +93,7 @@ spec:
               volumeMounts: *mounts
           containers:
             - name: measure
-              image: ghcr.io/it3e/tnwks-ski-planner:0.35.1@sha256:146f54bcc50853ecdae1594188b8edf0b51e6ff73f478e993b11f4e7815b6c9a
+              image: ghcr.io/it3e/tnwks-ski-planner:0.39.0@sha256:9680a32df05ea81bfb4533ce80d7bc5a794aa18bdd6f61eb2b12b6489d8a7add
               command: ["python3", "/scripts/measure.py"]
               env: *tile
               resources: *room
