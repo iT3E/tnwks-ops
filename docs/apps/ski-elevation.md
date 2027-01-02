@@ -15,7 +15,7 @@ nor the [dev site](ski-dev.md) uses anything of it.
 | Run | Tile | Result |
 | --- | --- | --- |
 | 1, 2 January 2027 | n38w120 | largest miss 3.08 m of the 8 marks taken, 4.48 m of all 19 that fit. The app takes the file from a limit of 3.5 m |
-| 2, 2 January 2027, 04:20 UTC | n40w106 | it tests a limit of 5 m, see below |
+| 2, 2 January 2027, 04:20 UTC | n40w106 | OPEN, no pass, for a limit of 5 m: largest miss 2.95 m of the 8 marks taken, but 5.31 m of all 125 that fit. The app takes the file from a limit of 3 m, and with 5 m it sees a shift of 5 cells to each side |
 
 ## What it may do
 
