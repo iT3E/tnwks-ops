@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.873.0 - 2027-01-02
+
+### Changed
+
+* ski-dev: the dev site runs release 0.39.0 of the ski planner and shows the backcountry screen with invented places
+
 ## v2.872.1 - 2027-01-02
 
 ### Fixed
