@@ -33,7 +33,7 @@ spec:
     requests.cpu: 100m
     requests.memory: 256Mi
     limits.cpu: "1"
-    limits.memory: 1Gi
+    limits.memory: 2Gi
     count/cronjobs.batch: "1"
     count/deployments.apps: "0"
     count/statefulsets.apps: "0"
