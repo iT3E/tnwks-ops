@@ -1,0 +1,24 @@
+---
+# The longer expression of things-api-admin comes first, so its paths never
+# come here.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: things-api
+spec:
+  hostnames:
+    - "sites.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: RegularExpression
+            value: (?i)/things/api(?:/(.*))?$
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: things-api
+      backendRefs:
+        - name: things-api
+          port: 80

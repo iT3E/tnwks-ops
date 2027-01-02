@@ -1,0 +1,23 @@
+---
+# The old name: each path goes to the home page of the new one.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ombi-redirect
+spec:
+  hostnames:
+    - "request.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: "requests.${SECRET_DOMAIN}"
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 301

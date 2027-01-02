@@ -6,6 +6,8 @@ resources:
   - ./secrets.sops.yaml
   - ./prometheus.sops.yaml
   - ./helmrelease.yaml
+  - ./routes/home-assistant-app
+  - ./routes/home-assistant-mcp-refused
 # Home Assistant's own configuration, one ConfigMap per directory (ConfigMaps
 # are flat). Each file under config/ must be listed here too.
 # packages, dashboards, www-*, kitchen-lists, pacific-power-credits and

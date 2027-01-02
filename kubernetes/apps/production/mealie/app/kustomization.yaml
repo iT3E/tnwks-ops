@@ -8,3 +8,4 @@ resources:
   - ./ingress-embed.yaml
   # The pod of mealie-embed's /kiosk-login (ingress-embed.yaml).
   - ./kiosk-login
+  - ./routes/mealie
