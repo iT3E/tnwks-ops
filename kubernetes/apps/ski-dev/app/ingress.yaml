@@ -12,6 +12,8 @@ metadata:
   name: ski-dev
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    # The bare address opens the new page.
+    nginx.ingress.kubernetes.io/app-root: /next/
 spec:
   ingressClassName: nginx-internal
   rules:
