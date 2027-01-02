@@ -12,13 +12,14 @@ metadata:
 spec:
   # A second try after a lost pod or a run with no result. It starts with the
   # scale back to 2. A FAIL (exit code 10) is a result, so it gets none.
+  # A run that used its 3 deletes of a proxy (12) gets none too.
   backoffLimit: 1
   podFailurePolicy:
     rules:
       - action: FailJob
         onExitCodes:
           operator: In
-          values: [10]
+          values: [10, 12]
   template:
     metadata:
       labels:

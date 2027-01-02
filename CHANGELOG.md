@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.891.1 - 2027-01-02
+
+### Fixed
+
+* The failover test of the edge asks a new proxy from before its port opens: it reads the address from the CiliumEndpoint of the pod. A wrong first answer is always a FAIL.
+
 ## v2.891.0 - 2027-01-02
 
 ### Changed
