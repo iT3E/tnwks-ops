@@ -80,7 +80,7 @@ spec:
         # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
         # preview stays until a pull request changes it.
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:preview-fe71f147be4aa46513a73a63db286d16599f93ae@sha256:95d8629f97c32ac6bd9772ce85a070d3aaa0b54d1c36a0878cd2af5445f5f0e6
+          image: ghcr.io/it3e/tnwks-ski-planner:preview-1f007eab2011c84e84a0c3318467f8b081f6ab5d@sha256:ac28184b3ee4692906562c6338ac21650ea69379512798a739d8240666933f32
           args: ["serve"]
           env:
             - name: PREVIEW_DIR
