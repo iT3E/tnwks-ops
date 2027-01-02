@@ -10,6 +10,7 @@ show that the command takes this tile without that.
 """
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -34,7 +35,9 @@ EDGE = 0.01  # degrees. So far from the edge of the tile, each cell has its four
 # would end all of it, and the log with it.
 MOST_HEAP = 1600 * 2**20
 MOST_S = 600  # for one step
-PART = 3000  # characters. One read of the log gives 4,000
+# Characters. One read of the log shows the first 2,000 of the line that it starts with, so a line
+# stays under that with its number and its CRC-32.
+PART = 1800
 # Characters of all numbered lines. The whole log stays under 1 MB: the rest is for the other lines and
 # for the time that the cluster writes before each one.
 MOST_EXPORT = 940_000
@@ -43,13 +46,25 @@ NO_ROOM = "the log is full"
 PIP = (
     (r"DO NOT MATCH THE HASHES", "wrong hash"),
     (r"HTTP error 404", "not found"),
-    (r"HTTP error (\d{3})", "the host says {}"),
+    (r"HTTP error (\d{3})|too many (\d{3}) error responses", "the host says {}"),
     (r"not a supported wheel", "not for this Python"),
     (r"No space left", "the disk is full"),
     (r"(?i)certificate", "the certificate is not good"),
     (r"(?i)timed out|timeout", "no answer in time"),
     (r"(?i)failed to connect|connection-failed|failed to establish|connection broken|name resolution", "no connection"),
+    (r"incomplete-download|IncompleteRead", "the download broke off"),
 )
+
+# What tree_cover.py imports beside the app and Python itself.
+IMPORTS = ("numpy", "PIL.Image", "PIL.ImageFilter", "rasterio", "rasterio.enums", "rasterio.transform", "rasterio.vrt")
+IMPORT = """
+import importlib, resource, sys
+heap, *names = sys.argv[1:]
+resource.setrlimit(resource.RLIMIT_DATA, (int(heap), int(heap)))
+for name in names:
+    print("AT", name, flush=True)
+    importlib.import_module(name)
+"""
 
 # What runs one tool of the app, and prints the most memory of this process alone.
 CHILD = """
@@ -81,12 +96,20 @@ def why(code: int | str, command: list, out: str, said: str) -> str:
         return f"more than {MOST_S} s"
     if "pip" in command:
         found = ((re.search(words, said), kind) for words, kind in PIP)
-        kind = next((kind.format(*hit.groups()) for hit, kind in found if hit), "an other fault of pip")
+        found = ((hit, kind) for hit, kind in found if hit)
+        kind = next((kind.format(*filter(None, hit.groups())) for hit, kind in found), "an other fault of pip")
         names = re.findall(r"^Collecting ([\w.-]+)", out, re.MULTILINE)
         return f"{kind}, at {names[-1]}" if names else kind
+    at = "".join(f", at {name}" for name in re.findall(r"^AT (.+)", out, re.MULTILINE)[-1:])
+    if hit := re.search(r"(lib[\w.+-]+): cannot open shared object file", said):
+        return f"the system has no {hit[1]}{at}"
+    if hit := re.search(r"version .([\w.]+). not found", said):
+        return f"a library of the system is too old, no {hit[1]}{at}"
     last = (said.strip().splitlines() or [""])[-1]
     # The command says "ID: no view, reason". Of all others only the kind of the fault.
-    return last if ": no view, " in last else last.split(":")[0][:80]
+    if not last:  # a crash ends a process with no words
+        return f"no reason given, code {code}{at}"
+    return last if ": no view, " in last else last.split(":")[0][:80] + at
 
 
 def run(what: str, command: list, **env: str) -> tuple[bool, str]:
@@ -99,13 +122,14 @@ def run(what: str, command: list, **env: str) -> tuple[bool, str]:
             env={**os.environ, **env},
             capture_output=True,
             text=True,
+            errors="replace",  # one odd byte of a tool must not end this script
             timeout=MOST_S,
             check=False,
         )
         code, out, said = done.returncode, done.stdout, done.stderr
     except subprocess.TimeoutExpired:
         code, out, said = "time", "", ""
-    peak = [line.split()[1] for line in out.splitlines() if line.startswith("PEAK ")]
+    peak = re.findall(r"^PEAK (\d+)$", out, re.MULTILINE | re.ASCII)
     most = f"{int(peak[-1]) // 1024} MiB" if peak else "not known"
     print(f"STEP {what}: code {code}, {time.monotonic() - start:.1f} s, most memory {most}", flush=True)
     if code:
@@ -174,20 +198,71 @@ def libraries() -> bool:
     return run("libraries", ["-m", "pip", "install", *options.split(), *target], TMPDIR=str(WORK / "tmp"))[0]
 
 
-def trees(place: str) -> bool:
+def for_the_trees() -> dict[str, str]:
+    """Where the libraries are, and how they run. Only the steps for the trees get this, the one that
+    tries the imports too, and nothing else of the job."""
     path = os.pathsep.join(filter(None, (os.environ.get("PYTHONPATH"), str(WORK / "lib"))))
+    return {
+        "PYTHONPATH": path,
+        "LD_LIBRARY_PATH": str(WORK / "system"),
+        "OPENBLAS_NUM_THREADS": "1",
+        "GDAL_CACHEMAX": "64",
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    }
+
+
+def not_in_the_system() -> str:
+    """All libraries that some file of ours needs and nobody has, and not only the first one."""
+    files = sorted(str(p) for p in (WORK / "lib").rglob("*.so*") if p.is_file())
+    try:
+        said = subprocess.run(
+            ["ldd", *files],
+            env={**os.environ, **for_the_trees()},
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=120,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return "not known"
+    ours = {Path(file).name for file in files}
+    missing = sorted({*re.findall(r"^\s*(lib[\w.+-]+) => not found", said, re.MULTILINE)} - ours)
+    return ", ".join(missing) or ("none" if " => " in said else "not known")
+
+
+def imports() -> bool:
+    """Right after the libraries came, so that a fault here is not taken for one of the photos."""
+    print(f"LIBRARIES that the system does not have: {not_in_the_system()}")
+    return run("imports", ["-c", IMPORT, MOST_HEAP, *IMPORTS], **for_the_trees())[0]
+
+
+def fault_of_trees(place: str) -> tuple[str, bool]:
+    """What the log says about the trees, and if it is a fault."""
+    try:
+        about = json.loads((WORK / f"trees/{place}.trees.json").read_text())
+        share, year = about.get("share_under_trees"), about["photo_year"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as fault:
+        return f"the file about them is missing or broken, {type(fault).__name__}", True
+    if type(share) not in (int, float) or not 0 <= share <= 1:
+        return "bad share", True
+    return f"{share:.1%} of the land, photos of {re.sub('[^ -~]', '?', str(year)[:20])}", False
+
+
+def trees(place: str) -> bool:
     done, _ = tool(
         f"trees of {place}",
         str(SCRIPTS / "tree_cover.py"),
         *(place, "--places", SCRIPTS / "places.json", "--out", WORK / "trees"),
-        PYTHONPATH=path,
-        OPENBLAS_NUM_THREADS="1",
-        GDAL_CACHEMAX="64",
-        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+        **for_the_trees(),
     )
     if done:
-        about = json.loads((WORK / f"trees/{place}.trees.json").read_text())
-        print(f"  trees of {place}: {about['share_under_trees']:.1%} of the land, photos of {about['photo_year']}")
+        said, is_fault = fault_of_trees(place)
+        print(f"  trees of {place}: {said}")
+        done = not is_fault
+    if not done:  # so the command makes this place with no trees, and the others keep theirs
+        with contextlib.suppress(OSError):  # if it stays, the command refuses it
+            (WORK / f"trees/{place}.trees.json").unlink()
     return done
 
 
@@ -251,7 +326,7 @@ def main() -> int:
     # The ground first, so that its numbers are there also when the trees fail.
     made = [name for name in names if ground(name, "bare")]
     (WORK / "trees").mkdir(exist_ok=True)  # the command wants the folder, also with no trees in it
-    if libraries():
+    if libraries() and imports():
         for name in made:
             trees(name)
     runs = {}
@@ -263,7 +338,7 @@ def main() -> int:
             packed = len(zlib.compress(body, 6))
             is_same = (WORK / "again" / file.name).read_bytes() == body if all(both) else "not known"
             print(f"FILE {file.name}: {len(body)} bytes, {packed} compressed, the same two times: {is_same}")
-    used = subprocess.run(["du", "-sk", WORK], capture_output=True, text=True, check=False).stdout.split()
+    used = subprocess.run(["du", "-sk", WORK], capture_output=True, text=True, errors="replace", check=False).stdout.split()
     print(f"DISK {used[0] if used else 'not known'} KiB")
     for name in ("memory.peak", "memory.max", "memory.events"):
         try:

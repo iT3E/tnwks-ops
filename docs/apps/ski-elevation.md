@@ -23,6 +23,7 @@ In runs 1 to 3 the last step was `measure`, with `measure.py`. Run 4 takes only 
 | 3 once more, 2 January 2027, 06:40 UTC | n38w108 | the same file and the same rules, because nobody read the log of run 3. Pass on tile 3, after one open run and one added rule: with the limit of 5 m, the largest miss is 1.37 m of the 8 marks taken and 3.57 m of all 99 that fit, and a shift of 5 cells to each side is seen. No mark was on steep ground, so this says nothing on steep ground |
 
 | 4, 2 January 2027, 13:25 UTC | n38w108 | the 3D ground of 3 of 3 invented places: 0.18, 0.40 and 0.39 MB, 0.6 to 1.4 s and at most 45 MiB for each. The check of the file passed, with a largest miss of 1.37 m of the 8 marks taken. No trees: libraries.txt had the hashes of the metadata of the Python libraries and not of their files, so none was installed |
+| 5 | n38w108 | not started. Run 4 again, with the right hashes for the trees and with shorter parts in the log |
 
 The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
 ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
@@ -72,7 +73,7 @@ its last line, which begins with END. A run that breaks in `fetch` or `convert` 
 kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
 ```
 
-## Run 4: the 3D ground of invented places
+## Runs 4 and 5: the 3D ground of invented places
 
 `docs/spot-ground.md` in tnwks-ski-planner has the steps that make the files of the 3D view for a place.
 No step had run with a real elevation file. This run does all of them one time and prints the
@@ -98,22 +99,31 @@ is the one of run 3. This repository is public, so no real place of the planner 
   than 3 hours.
 - **A step that fails says why, with no address:** for the libraries `wrong hash`, `not found`, `no connection`
   and some more, with the name of the library.
+- **One library of the system comes from an other image.** rasterio needs `libexpat.so.1`, and the image of the
+  app does not have it: it is no fault of the app, which does not use rasterio. The step `system` copies it out of an
+  image of the same Debian release, pinned by its digest. Only the steps for the trees see it. The image of
+  the app stays as it is for a job that runs one time.
+- **The libraries are tried before the first photo.** The log names all that the system does not have, and then
+  the one that stopped the import. Such a fault costs the trees and not the ground.
 - **2 GiB of memory** are for the trees. About 1 GiB is computed from the size of the photo, and not
   measured.
 
 **The files come out through the log.** The last lines before END are `EXPORT` with a SHA-256, and then
-numbered lines: `PART`, number, CRC-32, and 3,000 characters or less. Each one fits a log reader that gives 4,000
-characters, and can be asked for by its number. In run 4 that was not enough: a reader that sees only the
-last 256 KB of a log finds no part before that. All parts together are base64 of a `tar.xz`. The whole log stays
+numbered lines: `PART`, number, CRC-32, and 1,800 characters or less. Our log reader shows the first 2,000
+characters of what it is asked for, so it shows each of these lines whole. END is the last line, so part
+i of n is the first line with `--tail` at n - i + 2. One call gives one part: about 230 for the ground alone, and 520 at
+most. In run 4 a part had 3,000 characters, and nobody could read them whole. The reader takes no log over
+1,048,576 bytes. All parts together are base64 of a `tar.xz`. The whole log stays
 under 1 MB. A place that does not fit comes out with no trees, and if that is still too much, not at all.
-`RESULT` counts what is in the files, and says for each place what is missing and why. With the whole log in one
-file:
+`RESULT` counts what is in the files, and says for each place what is missing and why. Save each
+answer of the reader in a file of its own, the one with the line EXPORT too, or the whole log in one file:
 
 ```sh
-grep -o 'PART [0-9]* .*' log | sort -u | awk '{ printf "%s", $4 }' | base64 -d > land.tar.xz
-sha256sum land.tar.xz   # the one of the line EXPORT
-tar -xJf land.tar.xz
+python3 kubernetes/apps/ski-elevation/read_log.py NEW-FOLDER READ...
 ```
+
+It counts a line only when its CRC-32 is right, so a piece that the reader cut does no harm. It names each
+part that is missing or changed, checks the SHA-256 of all, and only then writes the files.
 
 **What the run does not show:** that the picture is right at a place (the check looks at 8 marks of the
 whole tile), and how the page looks with it. The ground is no avalanche rating.

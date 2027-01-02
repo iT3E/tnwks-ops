@@ -2,7 +2,7 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and the 3D ground of three
 # invented places on it (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended. The schedule has no year, so it must stay suspended but for the day of a run.
+# It is on for one run. The schedule has no year, so it must stay suspended but for the day of a run.
 # The image of the app is no release: it is the preview image of one commit of tnwks-ski-planner
 # PR 74. scripts/tree_cover.py is of the same commit, because no image has that folder.
 #
@@ -15,9 +15,9 @@ metadata:
   labels:
     app.kubernetes.io/name: ski-elevation-try
 spec:
-  suspend: true
-  # Not a plan: the minute of the last run on 2 January 2027, in UTC.
-  schedule: "25 13 2 1 *"
+  suspend: false
+  # One run on 2 January 2027, in UTC. The next pull request suspends it again.
+  schedule: "40 16 2 1 *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
@@ -48,17 +48,11 @@ spec:
               - name: ndots
                 value: "1"
           initContainers:
-            - name: fetch
-              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
-              command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
-              env: &tile
-                # A dated file, so it stays the same. The size and the ETag are of its store.
-                - name: TILE_URL
-                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w108/USGS_13_n38w108_20260630.tif
-                - name: TILE_SIZE
-                  value: "429963163"
-                - name: TILE_ETAG
-                  value: 41f91a8f325d53f55f40e5d68a3411f3-83
+            # One library of the system for the trees, from the same Debian release as the image of the
+            # app. It is first, so that an image that can not be pulled shows at once.
+            - name: system
+              image: docker.io/library/httpd:2.4.72-trixie@sha256:1d8c9f08f254f0c26dd44956602919754ee47cc82290f6ab57ea8b89ee9490fc
+              command: ["/bin/sh", "/scripts/system.sh"]
               resources: &room
                 requests:
                   cpu: 100m
@@ -80,6 +74,20 @@ spec:
                 - name: scripts
                   mountPath: /scripts
                   readOnly: true
+            - name: fetch
+              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
+              command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
+              env: &tile
+                # A dated file, so it stays the same. The size and the ETag are of its store.
+                - name: TILE_URL
+                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w108/USGS_13_n38w108_20260630.tif
+                - name: TILE_SIZE
+                  value: "429963163"
+                - name: TILE_ETAG
+                  value: 41f91a8f325d53f55f40e5d68a3411f3-83
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
             - name: convert
               image: ghcr.io/osgeo/gdal:alpine-small-3.13.4@sha256:5a17c490fec60341b8c560265e0df28328bee270f1e545cd751c305cf4204c18
               command: ["/bin/sh", "/scripts/convert.sh"]

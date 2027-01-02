@@ -1,0 +1,98 @@
+{
+  "read_on": "2027-01-02",
+  "files": [
+    {
+      "file": "rasterio-1.5.2-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "address": "https://files.pythonhosted.org/packages/d1/ef/681c3b3a97c9e38035b5f8f36115958568d8be18352fa2c9952c9e88f4a8/rasterio-1.5.2-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "sha256_of_the_file": "be2d2a825d545e6c6e8b2aa0d67c963e9ffc44ce3cecbab4ffe95dc87c0fc0de",
+      "sha256_of_its_metadata": "0960136cc538be29e346ce3697606eb5a6ba545a1e616cb1ccf7be5581acd897",
+      "bytes": 39113469,
+      "requires_python": ">=3.12",
+      "read_from": [
+        "https://pypi.org/pypi/rasterio/1.5.2/json, urls[].digests.sha256 of this file name and address",
+        "https://pypi.org/integrity/rasterio/1.5.2/rasterio-1.5.2-cp313-cp313-manylinux_2_28_x86_64.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "address": "https://files.pythonhosted.org/packages/d5/7c/4ffcbb7484c0cfb386841ae4d40a63d3ac9dfd07c75f5ca3be5015306bcd/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256_of_the_file": "f70aa880e06c55d07ad9b0575a524204309cbe16e19daf37c15e064e397f4e78",
+      "sha256_of_its_metadata": "c2fe2145d9a085719ec26fd7186ff97067721dd0ef691d3223a55a538203f2c6",
+      "bytes": 16393354,
+      "requires_python": ">=3.12",
+      "read_from": [
+        "https://pypi.org/pypi/numpy/2.6.0/json, urls[].digests.sha256 of this file name and address",
+        "https://pypi.org/integrity/numpy/2.6.0/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "pillow-13.1.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "address": "https://files.pythonhosted.org/packages/36/58/2c4255cc23760a45f76ab61c8b32f44017e14a30ec2ba61f8d8db475a6d4/pillow-13.1.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256_of_the_file": "1c15209a9b4597e39a83f3a125ffc84cb093b616e34ecd219cd42a37b250e626",
+      "sha256_of_its_metadata": null,
+      "bytes": null,
+      "requires_python": null,
+      "read_from": [
+        "https://pypi.org/integrity/pillow/13.1.0/pillow-13.1.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "affine-3.0.1-py3-none-any.whl",
+      "address": "https://files.pythonhosted.org/packages/3d/87/e62f55c956b583380e7d2a71705dfd431ee32dd1689d50491ba0c610fc11/affine-3.0.1-py3-none-any.whl",
+      "sha256_of_the_file": "cda3b303325e7bf2bf34817e68753a0d1c4cacbdd451fe67c4878dc2ecbaa540",
+      "sha256_of_its_metadata": "0c5df9d4cdabf2bfc9baa0bd4f988783ba3bc85374cf3829d85fed2746a341f0",
+      "bytes": 10887,
+      "requires_python": ">=3.9",
+      "read_from": [
+        "https://pypi.org/pypi/affine/3.0.1/json, urls[].digests.sha256 of this file name and address"
+      ]
+    },
+    {
+      "file": "attrs-26.2.0-py3-none-any.whl",
+      "address": "https://files.pythonhosted.org/packages/92/bc/6d77147126e7a81d55e070bd81afc89fdfaf515864afa20c1c63c4b9188b/attrs-26.2.0-py3-none-any.whl",
+      "sha256_of_the_file": "8ce5fc34601b12750c76ec11f80e940ae90a292b2f881d7f20a2a5a7a6a5f410",
+      "sha256_of_its_metadata": "1c211357e83fe5bbc7688e8e60d40a0a5484dabf4168f03be4fe53bc2461414e",
+      "bytes": 70706,
+      "requires_python": ">=3.10",
+      "read_from": [
+        "https://pypi.org/pypi/attrs/26.2.0/json, urls[].digests.sha256 of this file name and address",
+        "https://pypi.org/integrity/attrs/26.2.0/attrs-26.2.0-py3-none-any.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "certifi-2026.11.20-py3-none-any.whl",
+      "address": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+      "sha256_of_the_file": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+      "sha256_of_its_metadata": "940f90089b8c6f2bbd0fa6e93a66634289853a5bc1453e9f9b88ae53859a2553",
+      "bytes": 127913,
+      "requires_python": ">=3.7",
+      "read_from": [
+        "https://pypi.org/pypi/certifi/2026.11.20/json, urls[].digests.sha256 of this file name and address",
+        "https://pypi.org/integrity/certifi/2026.11.20/certifi-2026.11.20-py3-none-any.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "click-8.5.1-py3-none-any.whl",
+      "address": "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl",
+      "sha256_of_the_file": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+      "sha256_of_its_metadata": "63d23e734a4c63191d956c85a399291729141377c9af847dcd2b4b450e0b81cc",
+      "bytes": 126163,
+      "requires_python": ">=3.10",
+      "read_from": [
+        "https://pypi.org/pypi/click/8.5.1/json, urls[].digests.sha256 of this file name and address",
+        "https://pypi.org/integrity/click/8.5.1/click-8.5.1-py3-none-any.whl/provenance, subject[].digest.sha256 of this file name"
+      ]
+    },
+    {
+      "file": "pyparsing-3.3.4-py3-none-any.whl",
+      "address": "https://files.pythonhosted.org/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl",
+      "sha256_of_the_file": "908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac",
+      "sha256_of_its_metadata": "63e3aa96000e8ef1e993ec5b54aaa63b389b6db12d1a7d7c1dac660a7dfdb504",
+      "bytes": 124815,
+      "requires_python": ">=3.9",
+      "read_from": [
+        "https://pypi.org/pypi/pyparsing/3.3.4/json, urls[].digests.sha256 of this file name and address"
+      ]
+    }
+  ]
+}
