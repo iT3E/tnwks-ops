@@ -1,6 +1,6 @@
 """The one try with an elevation tile for the ski planner (docs/apps/ski-elevation.md).
 
-- It is suspended. The pull request that starts it changes this test too.
+- It is on for one run. The pull request that suspends it again changes this test too.
 - Its pod reaches one host, and no other pod of the namespace reaches anything.
 - The rule for the marks was decided before any miss was known, so a change of it is seen here.
 - The limit that it tests, and what is a pass, were decided before any miss of this tile was known.
@@ -29,16 +29,38 @@ def objects(*kinds):
     return [d for d in found if d["kind"].endswith(kinds)]
 
 
-def test_it_is_suspended():
-    """The schedule has no year, so without this it would run again each year. A run that is
-    started for one day is not tried again when it fails."""
+def test_it_is_on_for_one_run():
+    """One minute of one day, in UTC. A start that is missed is not made up later, and a run
+    that fails is not tried again."""
     (job,) = objects("CronJob")
     spec = job["spec"]
-    assert spec["suspend"] is True
+    assert (spec["suspend"], spec["schedule"]) == (False, "40 6 2 1 *")
     assert "timeZone" not in spec
     assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
     assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
     assert spec["jobTemplate"]["spec"]["template"]["spec"]["restartPolicy"] == "Never"
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_log_stays_and_the_code_is_kept(monkeypatch, capsys, code):
+    """The cluster deletes a finished pod at once, so the step stays after its last line."""
+    (job,) = objects("CronJob")
+    spec = job["spec"]["jobTemplate"]["spec"]
+    (step,) = spec["template"]["spec"]["containers"]
+    assert step["command"] == ["python3", "/scripts/stay.py"]
+    (maps,) = [m for k in objects("Kustomization") for m in k.get("configMapGenerator", ())]
+    assert {"./scripts/measure.py", "./scripts/stay.py"} <= set(maps["files"])
+    source = spec_from_file_location("ski_elevation_stay", TRY / "app/scripts/stay.py")
+    stay = module_from_spec(source)
+    source.loader.exec_module(stay)
+    did = []
+    monkeypatch.setattr(stay.subprocess, "run", lambda c, **_: did.append(c[1:]) or SimpleNamespace(returncode=code))
+    monkeypatch.setattr(stay.signal, "pthread_sigmask", lambda *_: did.append("hears"))
+    monkeypatch.setattr(stay.signal, "sigtimedwait", lambda _, seconds: did.append(seconds))
+    assert stay.main() == code
+    assert did == [["/scripts/measure.py"], "hears", 3 * 3600]
+    assert capsys.readouterr().out.startswith(f"END measure.py ended with code {code}.")
+    assert spec["activeDeadlineSeconds"] == 3600 + stay.STAY_S
 
 
 def test_it_reaches_one_host():
