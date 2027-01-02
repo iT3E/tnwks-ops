@@ -406,10 +406,11 @@ class App(services.Echo):
 
 
 def reachable(host):
-    """The edge has the routes and the endpoints of this pod."""
-    base.wait(READY, "the routes of this program", lambda: all(
-        ask(host, path).status == 200 for path in ("/edge-checks/up", "/edge-checks/long/up", f"{SHOP_PATH}/up",
-                                                   f"{SHOP_PATH}/admin/up")), base.NoResult)
+    """Each proxy of the edge has the routes and the endpoints of this pod: a
+    connection goes to any of them, so it asks for five good rounds in a row."""
+    up = ("/edge-checks/up", "/edge-checks/long/up", f"{SHOP_PATH}/up", f"{SHOP_PATH}/admin/up")
+    base.wait(READY, "the routes of this program",
+              lambda: all(ask(host, path).status == 200 for _ in range(5) for path in up), base.NoResult)
 
 
 def identity(host):
@@ -447,9 +448,12 @@ def quiet(host):
     asked = {(path, kind): (host, "GET", f"/edge-checks{path}/quiet", head, (), QUIET + 30)
              for path in ("", "/long") for kind, head in (("answer", [("Connection", "close")]), ("socket", upgrade))}
     LATE.clear()
+    timer = threading.Timer(QUIET, LATE.set)
     with base.ThreadPoolExecutor(len(asked)) as pool:
         got = {key: pool.submit(talk, *args) for key, args in asked.items()}
-        threading.Timer(QUIET, LATE.set).start()
+        timer.start()
+    timer.cancel()
+    LATE.set()
     text = []
     for (path, kind), future in got.items():
         answer, rest, seconds = future.result()

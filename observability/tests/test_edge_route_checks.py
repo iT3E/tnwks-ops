@@ -14,6 +14,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import threading
 import urllib.parse
 from functools import cache
 
@@ -108,7 +109,7 @@ class Edge:
 
     def __init__(self, git, folder, address, port, ports, old=False, **faults):
         (self.routes, self.rules), self.old, self.faults = git, old, faults
-        self.ports, self.seen = ports, []
+        self.ports, self.seen, self.asked = ports, [], 0
         self.sign_in = program.host_of(self.routes[program.SIGN_IN])
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(folder / "tls.crt", folder / "tls.key")
@@ -223,6 +224,9 @@ class Edge:
         path = self.rewrite(key, rule, value, path)
         backend = (rule.get("backendRefs") or [{"name": None, "port": 0}])[0]
         if backend["name"] == "edge-route-checks":
+            self.asked += 1
+            if self.fault("second_proxy_late", key) and 4 < self.asked <= 12:
+                return self.send(stream, 404)
             return self.own(conn, stream, key, backend["port"], method, path, headers, body, slow)
         self.seen.append((key, method, path, len(body)))
         return self.app(stream, key, rule, path)
@@ -425,6 +429,17 @@ def test_the_program_waits_for_its_own_routes(run, name):
     """Flux can make the Job before the routes."""
     code, log, _ = run(late=[f"networking/{name}"], idle=True)
     assert (code, log[-1]) == (base.PASS, "PASS"), log
+
+
+def test_the_program_waits_for_each_proxy(run):
+    """One good answer for each route can be the work of one proxy alone."""
+    code, log, _ = run(second_proxy_late=[f"networking/{name}" for name in program.OWN])
+    assert (code, log[-1]) == (base.PASS, "PASS"), log
+
+
+def test_the_idle_check_leaves_no_timer(run):
+    run(other_idle=[LONG])
+    assert not [t for t in threading.enumerate() if isinstance(t, threading.Timer) and not t.finished.is_set()]
 
 
 def test_a_wrong_certificate_fails(run):
