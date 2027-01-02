@@ -3,9 +3,10 @@
 - It is on for one run. The pull request that suspends it again changes this test too.
 - Its pod reaches one host, and no other pod of the namespace reaches anything.
 - The rule for the marks was decided before any miss was known, so a change of it is seen here.
-- It prints the relief beside each miss, and it proposes no limit.
+- The limit that it tests, and what is a pass, were decided before any miss of this tile was known.
 """
 
+import csv
 import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -29,11 +30,11 @@ def objects(*kinds):
 
 
 def test_it_is_on_for_one_run():
-    """One minute of one day, in UTC. A start that is missed is not made up later, and a
-    run that fails is not tried again."""
+    """One minute of one day, in UTC. A start that is missed is not made up later, and a run
+    that fails is not tried again."""
     (job,) = objects("CronJob")
     spec = job["spec"]
-    assert (spec["suspend"], spec["schedule"]) == (False, "7 3 2 1 *")
+    assert (spec["suspend"], spec["schedule"]) == (False, "20 4 2 1 *")
     assert "timeZone" not in spec
     assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
     assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
@@ -91,11 +92,31 @@ def test_the_namespace_has_room_for_this_job_only():
             "requests.cpu": "100m",
             "requests.memory": "256Mi",
             "limits.cpu": "1",
-            "limits.memory": "512Mi",
+            "limits.memory": "1Gi",
             "count/cronjobs.batch": "1",
             **dict.fromkeys((*none, "persistentvolumeclaims", "secrets", "services"), "0"),
         }
     }
+
+
+def test_the_tile_the_zone_and_the_marks_fit_together():
+    """A new tile changes four things in three files."""
+    (job,) = objects("CronJob")
+    pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    fetch, convert = pod["initContainers"]
+    (step,) = pod["containers"]
+    assert step["env"] == fetch["env"]
+    assert {c["resources"]["limits"]["memory"] for c in (fetch, convert, step)} == {"1Gi"}
+    env = {e["name"]: e["value"] for e in (*fetch["env"], *convert["env"])}
+    corner = env["TILE_URL"].rsplit("/", 1)[1].split("_")[2]
+    north, west = int(corner[1:3]), -int(corner[4:])
+    # NAD 83 (2011) in UTM zone n is EPSG 6329 + n.
+    assert env["SOURCE_CRS"] == "EPSG:6318"
+    assert env["TARGET_CRS"] == f"EPSG:{6329 + (west + 180) // 6 + 1}"
+    lines = (TRY / "app/scripts/marks.csv").read_text().splitlines()
+    marks = list(csv.DictReader(line for line in lines if not line.startswith("#")))
+    assert len({m["pid"] for m in marks}) == len(marks) == 171
+    assert all(north - 1 <= float(m["lat"]) <= north and west <= float(m["lon"]) <= west + 1 for m in marks)
 
 
 @pytest.fixture
@@ -109,8 +130,9 @@ def measure(monkeypatch, tmp_path):
     return module
 
 
-def run(measure, monkeypatch, capsys, marks):
-    """Made-up marks: pid, place, height, miss of the file and relief around it."""
+def run(measure, monkeypatch, capsys, marks, fault=None, sees=5):
+    """Made-up marks: pid, place, height, miss of the file and relief around it. The reader takes
+    them from a limit of 1.2 m. It sees a shift of so many cells, and fault is what else it says."""
     rows = ["pid,lat,lon,height_m,datum,on_structure,condition,last_seen"]
     rows += [f"{pid},{at[0]},{at[1]},{high},NAD 83(2011),no,GOOD,2020" for pid, at, high, *_ in marks]
     measure.MARKS.write_text("\n".join(rows) + "\n")
@@ -121,12 +143,15 @@ def run(measure, monkeypatch, capsys, marks):
     ):
         (measure.WORK / name).write_text("".join(f"{v}\n" for v in values))
     known = []
-    reader = SimpleNamespace(LIMIT_M=None, NAD83_2011="x", METRES="m", Stated=dict)
+    reader = SimpleNamespace(LIMIT_M=None, NAD83_2011="x", METRES="m", Stated=dict, MISSED="missed")
     reader.KnownPoint = lambda *values: values
 
     def load(path, points, stated, box):
-        known[:] = points
-        return SimpleNamespace(fault=None if reader.LIMIT_M >= 1.2 else "missed")
+        known[:] = known or points
+        (lon, lat, *_), (lon_0, lat_0, *_) = points[0], known[0]
+        # A degree has 110,600 m to the north and 109,900 m to the east at 9.2 to 9.8 degrees.
+        cells = round(max(abs(lat - lat_0) * 11060, abs(lon - lon_0) * 10990), 1)
+        return SimpleNamespace(fault="missed" if reader.LIMIT_M < 1.2 or cells >= sees else fault)
 
     reader.load = load
     monkeypatch.setitem(sys.modules, "ski_planner", SimpleNamespace(elevation_file=reader))
@@ -175,14 +200,14 @@ def test_each_reason_of_the_rule_refuses_a_mark(measure, capsys):
     assert "14 given, 4 fit the rule" in out and f"not taken: {counts}" in out and "RESULT not known" in out
 
 
-def test_it_prints_the_relief_and_proposes_no_limit(measure, monkeypatch, capsys):
+def test_it_prints_the_relief_and_the_smallest_limit(measure, monkeypatch, capsys):
     """Each mark misses by 1.2 m, and the ground at each has another relief."""
     places = (NORTH_WEST, NORTH_EAST, SOUTH_WEST, SOUTH_EAST, SOUTH_EAST)
     marks = [(f"T{i}", at, 100 + 20 * i, 1.2, 2.5 * i) for i, at in enumerate(places)]
     lines, _ = run(measure, monkeypatch, capsys, marks)
     printed = {line for line in lines if line.startswith("T")}
     assert printed == {f"T{i} +1.20 +0.50 {2.5 * i:.2f}" for i in range(5)}
-    assert lines[-1] == (
+    assert lines[-2] == (
         "RESULT the reader takes the file with a limit of 1.5 m, not with less. "
         "This is the largest miss, rounded up. It is no proposal for the limit."
     )
@@ -210,4 +235,47 @@ def test_it_takes_eight_in_order_and_prints_the_others(measure, monkeypatch, cap
         *(f"{pid} +9.00 +0.50 3.00 not taken" for pid in others),
     ]
     assert known == [100 + 10 * int(pid[1:]) for pid in taken]
-    assert any(line.startswith("MISS largest 1.20 m.") for line in lines)
+    assert any(line == "MISS largest 1.20 m of the taken marks, 9.00 m of all that fit." for line in lines)
+
+
+def test_the_limit_that_it_tests_is_as_decided(measure):
+    assert (measure.LIMIT_M, measure.SHIFT_CELLS, measure.CELL_M) == (5.0, 5, 10.0)
+
+
+PASS, OPEN = "PASS", "OPEN, no pass: "
+SIDES = "a shift of 5 cells is not seen: north, south, east, west"
+
+
+@pytest.mark.parametrize(
+    ("misses", "more", "said"),
+    [
+        ({}, {}, PASS),
+        ({"T1": 5.0, "T5": -5.0}, {}, PASS),
+        ({"T1": 5.01}, {}, "FAIL: a taken mark misses by more than the limit"),
+        ({"T1": -5.01}, {}, "FAIL: a taken mark misses by more than the limit"),
+        ({}, {"fault": "missed"}, "FAIL: a taken mark misses by more than the limit"),
+        ({"T9": 5.01}, {}, OPEN + "1 that fit and are not taken miss by more"),
+        ({"T9": -5.01}, {}, OPEN + "1 that fit and are not taken miss by more"),
+        ({"T9": 5.0}, {}, PASS),
+        ({}, {"fault": "no_proof"}, OPEN + "the reader says no_proof"),
+        ({}, {"sees": 6}, OPEN + SIDES),
+        ({"STEEP": 40.0}, {}, PASS),
+    ],
+)
+def test_what_is_a_pass(measure, monkeypatch, capsys, misses, more, said):
+    """T1 to T8 are taken. T9 fits and is not taken. The steep one is only to read."""
+    places = (NORTH_WEST, NORTH_EAST, SOUTH_WEST, SOUTH_EAST)
+    marks = [(f"T{i}", places[i % 4], 100 + 20 * i, misses.get(f"T{i}", 1.0), 3.0) for i in range(1, 10)]
+    marks.append(("STEEP", NORTH_EAST, 500, misses.get("STEEP", 1.0), 10.5))
+    lines, known = run(measure, monkeypatch, capsys, marks, **more)
+    assert sum(line.endswith(" not taken") for line in lines) == 1 and len(known) == 8
+    assert [line for line in lines if line.startswith("STEEP")] == [
+        f"STEEP {misses.get('STEEP', 1.0):+.2f} +0.50 10.50 steep"
+    ]
+    assert lines[-1] == f"ANSWER for a limit of 5.0 m: {said}"
+
+
+def test_too_few_marks_are_no_pass(measure, monkeypatch, capsys):
+    marks = [(f"T{i}", NORTH_WEST, 100 + 20 * i, 1.0, 3.0) for i in range(8)]
+    lines, known = run(measure, monkeypatch, capsys, marks)
+    assert lines[-1] == "ANSWER OPEN, no pass: too few marks" and not known

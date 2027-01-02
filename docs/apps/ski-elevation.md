@@ -1,16 +1,21 @@
 # Ski elevation try
 
-One try for the [ski planner](ski-planner.md): can it use the elevation data of the
-USGS after a change from degrees to metres, and how far do the heights miss known
-survey marks? The suspended CronJob `ski-elevation-try` has the namespace `ski-elevation` for
-itself, on homelab-wsl-02. Manifests: `kubernetes/apps/ski-elevation/`. Neither the live site
+A try for the [ski planner](ski-planner.md), with one tile in each run: can it use the
+elevation data of the USGS after a change from degrees to metres, and how far do the heights
+miss known survey marks? The CronJob `ski-elevation-try` has the namespace `ski-elevation` for
+itself, on homelab-wsl-02. It is suspended but for the day of a run. Manifests: `kubernetes/apps/ski-elevation/`. Neither the live site
 nor the [dev site](ski-dev.md) uses anything of it.
 
 | Step | Image | What it does |
 | --- | --- | --- |
 | `fetch` | the app | gets one dated tile and compares its size and its ETag |
 | `convert` | GDAL | changes it to UTM with cells of 10 m, and reads the heights at the marks |
-| `measure` | the app | picks the marks, prints each miss, and reads the file with `elevation_file.py` |
+| `measure` | the app | picks the marks, prints each miss, reads the file with `elevation_file.py`, and says pass or no pass |
+
+| Run | Tile | Result |
+| --- | --- | --- |
+| 1, 2 January 2027 | n38w120 | largest miss 3.08 m of the 8 marks taken, 4.48 m of all 19 that fit. The app takes the file from a limit of 3.5 m |
+| 2, 2 January 2027, 04:20 UTC | n40w106 | it tests a limit of 5 m, see below |
 
 ## What it may do
 
@@ -47,14 +52,15 @@ kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-
 ## How the survey marks are picked
 
 The marks are from the National Geodetic Survey. `marks.csv` has all that we found in
-the square of the tile on 2027-01-01 with an adjusted position and a NAVD 88 height from
-levelling or GPS: 27 marks. Each answer of the survey was whole. A mark with a position read from a map, or a height computed from an
+the square of the tile on 2027-01-02 with an adjusted position and a NAVD 88 height from
+levelling or GPS: 171 marks. Each answer of the survey was whole. A mark with a position read from a map, or a height computed from an
 older system, is not in it. The job does not ask the survey, so it needs no second host.
 
 `measure.py` takes a mark only when:
 
 - its position is in NAD 83 (2011), as the tile by our assumption. The app refuses another version
-- it is not on a building, a tower or a bridge
+- it is not on a building, a tower or a bridge. A mark in a retaining wall is taken, one with no
+  word on its setting is not. We decided this with the list of the marks in hand, before any miss
 - its condition is good, or it was seen in 2000 or later and is not reported as lost
 - the 3 x 3 cells around it all have a height, with 10 m at most between the lowest and
   the highest. With cells of 10 m this takes slopes up to 27 degrees, so steep ground can be
@@ -66,10 +72,30 @@ It needs 5 or more, in 3 quarters or more, with 50 m or more between the lowest 
 highest. With fewer, the answer is "not known". The 50 m are our own number for this try, with
 no source.
 
-An estimate with the point service of the USGS says that 19 of the 27 fit. The job decides it on
-its own cells.
+132 of the 171 meet all points but the last. The job decides that one on its own cells.
 
 The rule never looks at the height of a mark against the file.
+
+## The second run: does a limit of 5 m hold?
+
+The 5 m were decided after the first run, before anything of the second tile was looked at. So was
+this rule. The tile had to be mountain ground in an other survey project, with 16 marks or more; it
+is the first of a list that met this.
+
+- **PASS:** each mark that fits the rule above misses by 5.00 m or less, taken or not. The app
+  takes the file with a limit of 5 m. And it refuses the same file with the marks moved by 5 cells
+  (50 m) to the north, south, east and west, as it would be with a shifted file.
+- **FAIL:** a taken mark misses by more, or the app says `known_point_missed`.
+- **OPEN, which is no pass:** all else. For example a mark that fits and is not taken misses by
+  more, the app says `known_points_prove_nothing`, a shift is not seen, or a step breaks.
+
+After a FAIL or an OPEN we look for the cause. The limit is not raised, and no other tile is taken
+to get a pass. Marks that are out only for steep ground are printed with "steep", to read and not
+for the answer. The limit goes into the app in a change of its own, after a pass.
+
+`convert` also prints what the tile says about its system, the most memory of `gdalwarp` alone,
+the file cache beside the peak of the kernel, and the disk. Its first run came to its 512 MiB, so
+the limit is 1 GiB now.
 
 ## What happens with a miss
 
@@ -80,8 +106,7 @@ The rule never looks at the height of a mark against the file.
 - The marks that fit the rule and are not among the 8 are printed too, each with "not taken".
   They are only to read: the largest miss and the last line use the taken marks alone.
 - Nobody takes out a mark because it misses, and nobody picks an other one for it.
-- The job names no pass and no fail. The limit is not decided, and this try only
-  measures. It also prints the smallest limit, in steps of 0.5 m, with which the app takes
+- The job also prints the smallest limit, in steps of 0.5 m, with which the app takes
   the file. This is the largest miss, rounded up, and no proposal for the limit. The app has no limit (`LIMIT_M` is `None`), so the script sets that constant in its own
   process, as the tests of the app do. Nothing in the app changes.
 - The app can also say `known_points_prove_nothing`: the marks do not see a shift of 5 cells, or a
@@ -93,8 +118,8 @@ The rule never looks at the height of a mark against the file.
 
 The tile says only "NAD 83". That name has versions, and they are not at the same place.
 We take it as NAD 83 (2011), EPSG:6318, and `convert` states this instead of a guess by
-the program. We have not proved it. The target is EPSG:6340, the same system in UTM zone
-11, so no step moves the data to an other one. The heights stay as they are: metres in
+the program. We have not proved it. The target is EPSG:6342, the same system in UTM zone
+13, so no step moves the data to an other one. The heights stay as they are: metres in
 NAVD 88.
 
 ## The marks as WGS 84

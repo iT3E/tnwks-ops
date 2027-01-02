@@ -3,6 +3,42 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.876.0 - 2027-01-02
+
+### Added
+
+* Kustomize components that give a route of the Gateway API its access rule (kubernetes/components/edge-route), and the first route that uses them, of echo-server.
+
+## v2.875.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: a second run with another tile, on 2 January at 04:20 UTC, which tests a limit of 5 m
+
+## v2.874.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: the elevation try is suspended again after its one run
+
+## v2.873.0 - 2027-01-02
+
+### Changed
+
+* ski-dev: the dev site runs release 0.39.0 of the ski planner and shows the backcountry screen with invented places
+
+## v2.872.1 - 2027-01-02
+
+### Fixed
+
+* Two tests no longer fail at random: the setup of the household share policies and the request checks of the seal endpoint
+
+## v2.872.0 - 2027-01-02
+
+### Added
+
+* Envoy Gateway v1.10.1 on site 1 with a public Gateway, its policies, a test route, alerts and a runbook (docs/operations/envoy-gateway.md). It gets no traffic.
+
 ## v2.871.0 - 2027-01-01
 
 ### Added
