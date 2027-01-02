@@ -4103,8 +4103,9 @@ the way back.
 **Since WS10 the way back has a step before it.** Its config calls the routes
 `coordinator-vault` and `finance-vault`, and the vault servers, routes and
 keys are gone. First revert the pull request of WS10, and wait until the vault
-servers run and the routes answer. Then merge the way back. The other order
-starts a gateway with no way to the notes.
+servers run and the routes answer. Then merge the way back. In the other order
+the household gateway does not start: its values check looks for its key on the
+route `coordinator-vault`. The notes are on the shares in both cases.
 
 In a full clone, with both blocks in the same shell:
 
