@@ -58,7 +58,7 @@ def body_of(texts: list[str]) -> bytes:
 
 def main(folder: str, *reads: str) -> int:
     try:
-        body = body_of([Path(read).read_text() for read in reads])
+        body = body_of([Path(read).read_text(errors="replace") for read in reads])
     except NotWhole as fault:
         print(fault)
         return 1

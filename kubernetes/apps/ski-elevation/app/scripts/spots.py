@@ -10,6 +10,7 @@ show that the command takes this tile without that.
 """
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -57,8 +58,10 @@ PIP = (
 # What tree_cover.py imports beside the app and Python itself.
 IMPORTS = ("numpy", "PIL.Image", "PIL.ImageFilter", "rasterio", "rasterio.enums", "rasterio.transform", "rasterio.vrt")
 IMPORT = """
-import importlib, sys
-for name in sys.argv[1:]:
+import importlib, resource, sys
+heap, *names = sys.argv[1:]
+resource.setrlimit(resource.RLIMIT_DATA, (int(heap), int(heap)))
+for name in names:
     print("AT", name, flush=True)
     importlib.import_module(name)
 """
@@ -104,6 +107,8 @@ def why(code: int | str, command: list, out: str, said: str) -> str:
         return f"a library of the system is too old, no {hit[1]}{at}"
     last = (said.strip().splitlines() or [""])[-1]
     # The command says "ID: no view, reason". Of all others only the kind of the fault.
+    if not last:  # a crash ends a process with no words
+        return f"no reason given, code {code}{at}"
     return last if ": no view, " in last else last.split(":")[0][:80] + at
 
 
@@ -117,13 +122,14 @@ def run(what: str, command: list, **env: str) -> tuple[bool, str]:
             env={**os.environ, **env},
             capture_output=True,
             text=True,
+            errors="replace",  # one odd byte of a tool must not end this script
             timeout=MOST_S,
             check=False,
         )
         code, out, said = done.returncode, done.stdout, done.stderr
     except subprocess.TimeoutExpired:
         code, out, said = "time", "", ""
-    peak = [line.split()[1] for line in out.splitlines() if line.startswith("PEAK ")]
+    peak = re.findall(r"^PEAK (\d+)$", out, re.MULTILINE | re.ASCII)
     most = f"{int(peak[-1]) // 1024} MiB" if peak else "not known"
     print(f"STEP {what}: code {code}, {time.monotonic() - start:.1f} s, most memory {most}", flush=True)
     if code:
@@ -193,9 +199,16 @@ def libraries() -> bool:
 
 
 def for_the_trees() -> dict[str, str]:
-    """Where the libraries are. Only the steps for the trees get this, and nothing else of the job."""
+    """Where the libraries are, and how they run. Only the steps for the trees get this, the one that
+    tries the imports too, and nothing else of the job."""
     path = os.pathsep.join(filter(None, (os.environ.get("PYTHONPATH"), str(WORK / "lib"))))
-    return {"PYTHONPATH": path, "LD_LIBRARY_PATH": str(WORK / "system")}
+    return {
+        "PYTHONPATH": path,
+        "LD_LIBRARY_PATH": str(WORK / "system"),
+        "OPENBLAS_NUM_THREADS": "1",
+        "GDAL_CACHEMAX": "64",
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    }
 
 
 def not_in_the_system() -> str:
@@ -207,6 +220,7 @@ def not_in_the_system() -> str:
             env={**os.environ, **for_the_trees()},
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=120,
             check=False,
         ).stdout
@@ -220,7 +234,7 @@ def not_in_the_system() -> str:
 def imports() -> bool:
     """Right after the libraries came, so that a fault here is not taken for one of the photos."""
     print(f"LIBRARIES that the system does not have: {not_in_the_system()}")
-    return run("imports", ["-c", IMPORT, *IMPORTS], **for_the_trees())[0]
+    return run("imports", ["-c", IMPORT, MOST_HEAP, *IMPORTS], **for_the_trees())[0]
 
 
 def fault_of_trees(place: str) -> tuple[str, bool]:
@@ -232,7 +246,7 @@ def fault_of_trees(place: str) -> tuple[str, bool]:
         return f"the file about them is missing or broken, {type(fault).__name__}", True
     if type(share) not in (int, float) or not 0 <= share <= 1:
         return "bad share", True
-    return f"{share:.1%} of the land, photos of {str(year)[:20]}", False
+    return f"{share:.1%} of the land, photos of {re.sub('[^ -~]', '?', str(year)[:20])}", False
 
 
 def trees(place: str) -> bool:
@@ -241,16 +255,14 @@ def trees(place: str) -> bool:
         str(SCRIPTS / "tree_cover.py"),
         *(place, "--places", SCRIPTS / "places.json", "--out", WORK / "trees"),
         **for_the_trees(),
-        OPENBLAS_NUM_THREADS="1",
-        GDAL_CACHEMAX="64",
-        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
     )
     if done:
         said, is_fault = fault_of_trees(place)
         print(f"  trees of {place}: {said}")
         done = not is_fault
     if not done:  # so the command makes this place with no trees, and the others keep theirs
-        (WORK / f"trees/{place}.trees.json").unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # if it stays, the command refuses it
+            (WORK / f"trees/{place}.trees.json").unlink()
     return done
 
 
@@ -326,7 +338,7 @@ def main() -> int:
             packed = len(zlib.compress(body, 6))
             is_same = (WORK / "again" / file.name).read_bytes() == body if all(both) else "not known"
             print(f"FILE {file.name}: {len(body)} bytes, {packed} compressed, the same two times: {is_same}")
-    used = subprocess.run(["du", "-sk", WORK], capture_output=True, text=True, check=False).stdout.split()
+    used = subprocess.run(["du", "-sk", WORK], capture_output=True, text=True, errors="replace", check=False).stdout.split()
     print(f"DISK {used[0] if used else 'not known'} KiB")
     for name in ("memory.peak", "memory.max", "memory.events"):
         try:

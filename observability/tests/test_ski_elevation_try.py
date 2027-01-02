@@ -55,12 +55,12 @@ def objects(*kinds):
     return [d for d in found if d["kind"].endswith(kinds)]
 
 
-def test_it_is_suspended():
+def test_it_is_on_for_one_minute_of_one_day():
     """The schedule has no year, so without this it would run again each year. A run that is
     started for one day is not tried again when it fails."""
     (job,) = objects("CronJob")
     spec = job["spec"]
-    assert spec["suspend"] is True
+    assert (spec["suspend"], spec["schedule"]) == (False, "40 16 2 1 *")
     assert "timeZone" not in spec
     assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
     assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
@@ -456,7 +456,7 @@ def test_the_imports_are_the_ones_of_the_tool(spots):
         ("ModuleNotFoundError: No module named 'c'", "ModuleNotFoundError, at b"),
     ],
 )
-def test_an_other_fault_of_an_import(spots, said, why):
+def test_the_reason_of_an_import_that_is_no_library_of_the_system(spots, said, why):
     assert spots.why(1, ["-c"], "AT a\nAT b\n", said) == why
 
 
@@ -531,6 +531,9 @@ def saved(folder, texts):
 def test_the_script_puts_the_reads_together(read_log, reads, tmp_path, capsys):
     files, log, answers = reads
     assert "[cut]" in answers[1]
+    (tmp_path / "odd").write_bytes(b"\xff\n")
+    assert read_log.main(str(tmp_path / "with-odd"), str(tmp_path / "odd"), *saved(tmp_path, [log])) == 0
+    capsys.readouterr()
     for name, texts in (("single", answers), ("whole", [log]), ("mixed", [*answers[::-1], log, answers[2]])):
         assert read_log.main(str(tmp_path / name), *saved(tmp_path, texts)) == 0
         assert {p.name: p.read_bytes() for p in (tmp_path / name).iterdir()} == files
@@ -661,6 +664,101 @@ def test_a_busy_host_and_a_broken_download(spots, monkeypatch, tmp_path, capsys,
     said = capsys.readouterr().out
     assert re.search(rf"^  why: {kind}(, at made[-_]up)?$", said, re.MULTILINE), said
     assert "sig=" not in said
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_byte_that_is_no_text_does_not_end_the_script(spots, capsys, code):
+    """In run() itself, so no RESULT and no EXPORT would come, and the ground would be lost."""
+    tool = (
+        "import os; os.write(1, b'small: \\xff\\xfe\\nPEAK 2048\\nPEAK \\xff\\n');"
+        f"os.write(2, b'a\\xff\\nOSError: \\xff\\n'); os._exit({code})"
+    )
+    good, out = spots.run("trees", ["-c", tool])
+    assert good is (code == 0)
+    assert out.startswith("small: \ufffd\ufffd\n")
+    said = capsys.readouterr().out
+    assert said.startswith(f"STEP trees: code {code}, ") and "most memory 2 MiB\n" in said
+    assert said.endswith("  why: OSError\n") == (code == 1)
+
+
+def test_all_places_come_out_when_each_step_writes_odd_bytes(spots, monkeypatch, capsys):
+    """The whole way with real processes: the tree tool ends well, and its bytes are no text."""
+    (spots.WORK / "elevation.json").touch()
+    ground = """
+import json, pathlib, sys
+out, place = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]), sys.argv[-1]
+out.mkdir(exist_ok=True); (out / f"{place}.bin").write_bytes(b"x")
+(out / f"{place}.json").write_text(json.dumps({"trees": None}))
+sys.stdout.buffer.write(place.encode() + b": \\xff\\n")
+"""
+    odd = "import os; os.write(1, b'\\xff\\n'); os.write(2, b'\\xff\\n')"
+    monkeypatch.setattr(spots, "prepare", lambda: True)
+    monkeypatch.setattr(spots, "libraries", lambda: True)
+    monkeypatch.setattr(spots, "IMPORT", odd)
+
+    def tool(what, name, *rest, **env):
+        return spots.run(what, ["-c", odd if name.endswith(".py") else ground, *rest], **env)
+
+    monkeypatch.setattr(spots, "tool", tool)
+    assert spots.main() == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert "  small: \ufffd" in lines
+    assert "RESULT in the files: ground 3 of 3, trees 0 of 3; small: no trees; middle: no trees; large: no trees" in lines
+    assert {f"{name}.bin" for name in ALL} <= set(unpacked(lines))
+
+
+def test_a_year_that_cannot_be_written_does_not_end_the_script(spots):
+    (spots.WORK / "trees").mkdir()
+    (spots.WORK / "trees/small.trees.json").write_text(r'{"share_under_trees": 0.2, "photo_year": "\ud800\n2020"}')
+    assert spots.fault_of_trees("small") == ("20.0% of the land, photos of ??2020", False)
+
+
+def test_a_folder_in_place_of_the_file_about_the_trees(spots, monkeypatch, capsys):
+    (spots.WORK / "trees/small.trees.json").mkdir(parents=True)
+    monkeypatch.setattr(spots, "tool", lambda *_, **__: (True, ""))
+    assert spots.trees("small") is False
+    assert "missing or broken, IsADirectoryError" in capsys.readouterr().out
+
+
+def test_a_crash_has_its_code_in_the_reason(spots, capsys):
+    code = "import os, signal; print('AT rasterio', flush=True); os.kill(os.getpid(), signal.SIGKILL)"
+    assert spots.run("imports", ["-c", code])[0] is False
+    assert capsys.readouterr().out.endswith("  why: no reason given, code -9, at rasterio\n")
+
+
+def test_only_the_steps_for_the_trees_see_the_library(spots, monkeypatch):
+    """The folder is the one that system.sh fills, and both steps run with the same settings."""
+    source = (TRY / "app/scripts/spots.py").read_text()
+    (to,) = re.findall(r'^to="\$\{TO:-(.+)\}"$', (TRY / "app/scripts/system.sh").read_text(), re.MULTILINE)
+    assert 'WORK = Path("/work")\n' in source
+    assert Path("/work") / Path(spots.for_the_trees()["LD_LIBRARY_PATH"]).relative_to(spots.WORK) == Path(to)
+    steps = {}
+
+    def run(what, command, **env):
+        steps[what] = (env, command)
+        return True, ""
+
+    monkeypatch.setattr(spots, "run", run)
+    spots.libraries()
+    spots.imports()
+    spots.trees("small")
+    spots.ground("small", "bare")
+    spots.ground("small", "land", "--trees", spots.WORK / "trees")
+    with_it = {what for what, (env, _) in steps.items() if "LD_LIBRARY_PATH" in env}
+    assert len(steps) == 5 and with_it == {"imports", "trees of small"}
+    assert steps["imports"][0] == steps["trees of small"][0] == spots.for_the_trees()
+    assert steps["imports"][0]["OPENBLAS_NUM_THREADS"] == "1"
+    for what in with_it:
+        assert steps[what][1][:3][2] == spots.MOST_HEAP
+
+
+def test_the_import_step_has_the_memory_limit_of_the_trees(spots, monkeypatch, capsys):
+    monkeypatch.setattr(spots, "MOST_HEAP", 200 * 2**20)
+    (spots.WORK / "lib").mkdir()
+    (spots.WORK / "lib/too_much.py").write_text("x = bytearray(300 * 2**20)\n")
+    monkeypatch.setattr(spots, "IMPORTS", ("json", "too_much"))
+    assert spots.imports() is False
+    assert "  why: MemoryError, at too_much\n" in capsys.readouterr().out
 
 
 def test_a_fault_of_a_step_shows_its_kind_and_no_address(spots, capsys):
