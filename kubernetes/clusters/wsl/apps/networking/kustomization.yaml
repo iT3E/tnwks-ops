@@ -33,3 +33,5 @@ resources:
   # UniFi has one active controller across the WSL sites.
   - ../../../../apps/networking/unifi/ks.yaml
   - ../../../../apps/networking/unifi/inform-vip-ks.yaml
+  # The check of the public routes. It goes away after its run.
+  - ../../../../apps/networking/envoy-gateway/route-checks-ks.yaml

@@ -1,0 +1,15 @@
+---
+# As on the routes with a live connection.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: edge-checks-long
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: edge-checks-long
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      streamIdleTimeout: 3600s

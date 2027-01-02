@@ -36,6 +36,10 @@ wsl:
   networking:
     edge-test-public: refused
     unifi: signed-in
+    edge-checks: open
+    edge-checks-long: open
+    edge-checks-shop: open
+    edge-checks-shop-admin: open
   production:
     changedetection: group admins
     changedetection-api: open

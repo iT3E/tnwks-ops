@@ -1,0 +1,18 @@
+---
+# The program answers the test routes itself. One port for each route pair, so
+# that it knows which route sent a request.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-route-checks
+  namespace: networking
+spec:
+  selector:
+    app.kubernetes.io/name: edge-route-checks
+  ports:
+    - name: own
+      port: 8080
+    - name: shop
+      port: 8081
+    - name: shop-admin
+      port: 8082
