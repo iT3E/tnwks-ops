@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The part that each route of the public Gateway shares (../README.md). A
+# route lists it after its rule part, so the label reaches the policies too.
+#
+# The name of the Gateway is here, and in the network policies of the apps
+# that admit its pods.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+  - pairs:
+      edge.home.arpa/gateway: public
+patches:
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      - op: add
+        path: /spec/parentRefs
+        value:
+          - group: gateway.networking.k8s.io
+            kind: Gateway
+            name: public
+            namespace: networking
+      # One client address, as the Gateway reads it, and the host that the
+      # client asked for.
+      - op: add
+        path: /spec/rules/0/filters/-
+        value:
+          type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              - name: X-Forwarded-For
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              - name: X-Forwarded-Host
+                value: "%REQ(:authority)%"
