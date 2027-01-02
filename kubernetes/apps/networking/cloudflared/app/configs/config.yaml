@@ -11,6 +11,14 @@ ingress:
     service: https://ingress-nginx-controller.networking.svc.cluster.local:443
     originRequest:
       originServerName: "ingress.${SECRET_DOMAIN}"
+  # The first rule that matches a host wins, so a rule of one host comes before
+  # the wildcard rule. Its originServerName is that host: the public Gateway
+  # picks the listener by it, and the certificate is checked against it
+  # (observability/tests/test_edge_tunnel.py).
+  - hostname: "echo-server.${SECRET_DOMAIN}"
+    service: https://edge-public.networking.svc.cluster.local:443
+    originRequest:
+      originServerName: "echo-server.${SECRET_DOMAIN}"
   - hostname: "*.${SECRET_DOMAIN}"
     service: https://ingress-nginx-controller.networking.svc.cluster.local:443
     originRequest:

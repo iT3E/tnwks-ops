@@ -1,0 +1,5 @@
+kind: Changed
+body: >-
+  The public name of echo-server goes through Envoy Gateway, with a tunnel rule
+  of its own.
+time: 2026-12-31T14:00:00.000000000Z
