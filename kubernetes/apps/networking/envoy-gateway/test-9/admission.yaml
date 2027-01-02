@@ -1,0 +1,81 @@
+---
+# What the account of the Job may change, beside its role (rbac.yaml): the
+# deletion cost of a controller pod, a proxy pod of the public Gateway, the
+# scale of the controller (1 or 2), and one route with one path
+# and no backend. It refuses
+# each other write of that account, and matches no other account. The Job
+# starts only when this rule refuses a delete of its own pod.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: edge-test-9
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: ["*"]
+        resources: ["*/*"]
+  matchConditions:
+    - name: the-account-of-the-job
+      expression: request.userInfo.username == 'system:serviceaccount:networking:edge-test-9'
+  variables:
+    - name: asked
+      expression: >-
+        request.operation + ' ' + request.resource.group + '/' + request.resource.resource +
+        (request.?subResource.orValue('') == '' ? '' : '/' + request.subResource)
+    - name: labels
+      expression: >-
+        oldObject == null ? {} : oldObject.metadata.?labels.orValue({})
+    - name: before
+      expression: >-
+        oldObject == null ? {} : oldObject.metadata.?annotations.orValue({})
+    - name: after
+      expression: >-
+        object == null ? {} : object.metadata.?annotations.orValue({})
+  validations:
+    - expression: >-
+        request.namespace == 'networking' && variables.asked in [
+          'UPDATE /pods', 'DELETE /pods', 'UPDATE apps/deployments/scale',
+          'CREATE gateway.networking.k8s.io/httproutes', 'DELETE gateway.networking.k8s.io/httproutes']
+      message: edge-test-9 may write the pods, the scale and the route of its test only
+    - expression: >-
+        variables.asked != 'DELETE /pods' || (
+          variables.labels[?'gateway.envoyproxy.io/owning-gateway-name'].orValue('') == 'public' &&
+          variables.labels[?'gateway.envoyproxy.io/owning-gateway-namespace'].orValue('') == 'networking')
+      message: edge-test-9 may delete a proxy pod of the public Gateway only
+    - expression: >-
+        variables.asked != 'UPDATE /pods' || (
+          variables.labels[?'control-plane'].orValue('') == 'envoy-gateway' &&
+          object.spec == oldObject.spec &&
+          object.metadata.?labels.orValue({}) == variables.labels &&
+          object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]) &&
+          object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+          variables.after.all(k, k == 'controller.kubernetes.io/pod-deletion-cost' ||
+            variables.before[?k].orValue('') == variables.after[k]) &&
+          variables.before.all(k, k == 'controller.kubernetes.io/pod-deletion-cost' || k in variables.after))
+      message: edge-test-9 may change the deletion cost of a controller pod only
+    - expression: >-
+        variables.asked != 'UPDATE apps/deployments/scale' || (
+          request.name == 'envoy-gateway' && object.spec.?replicas.orValue(0) in [1, 2])
+      message: edge-test-9 may scale the controller to 1 or 2 only
+    - expression: >-
+        variables.asked != 'CREATE gateway.networking.k8s.io/httproutes' || (
+          object.metadata.name == 'edge-test-9' &&
+          object.spec.parentRefs.all(p, p.name == 'public' && p.?namespace.orValue('networking') == 'networking') &&
+          object.spec.rules.all(r, size(r.?filters.orValue([])) == 0 && size(r.?backendRefs.orValue([])) == 0 &&
+            size(r.?matches.orValue([])) > 0 &&
+            r.matches.all(m, m.?path.?value.orValue('') == '/edge-test-9')))
+      message: edge-test-9 may make its own route on the public Gateway only
+    - expression: >-
+        variables.asked != 'DELETE gateway.networking.k8s.io/httproutes' || request.name == 'edge-test-9'
+      message: edge-test-9 may delete its own route only
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: edge-test-9
+spec:
+  policyName: edge-test-9
+  validationActions: ["Deny"]

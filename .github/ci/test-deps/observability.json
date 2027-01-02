@@ -338,6 +338,11 @@
    "kubernetes/clusters/wsl-02/apps/kustomization.yaml",
    "kubernetes/clusters/wsl/apps/kustomization.yaml",
    "kubernetes/components/agent-policy-check/kustomization.yaml",
+   "kubernetes/components/edge-route/group/kustomization.yaml",
+   "kubernetes/components/edge-route/public/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/policy.yaml",
+   "kubernetes/components/edge-route/signed-in/sign-in.yaml",
    "observability/inventory.py",
    "observability/tests/test_ai_inventory.py"
   ],
@@ -347,6 +352,7 @@
    "docs/apps/security-platform-runbook.md",
    "docs/apps/ski-planner.md",
    "docs/operations/ci.md",
+   "docs/operations/envoy-gateway.md",
    "docs/operations/windows-patching.md",
    "docs/wsl/lan-exposure.md",
    "kubernetes/apps/**",
@@ -518,10 +524,55 @@
    "observability/tests/test_hand_written_rules.py",
    "observability/vector-tests/**"
   ],
+  "observability/tests/test_edge_gateway_crds.py": [
+   "kubernetes/**",
+   "observability/tests/test_edge_gateway_crds.py"
+  ],
+  "observability/tests/test_edge_public_gateway.py": [
+   "infrastructure/terraform/environments/prod/cloudflare/main.tf",
+   "kubernetes/**",
+   "observability/tests/test_edge_public_gateway.py"
+  ],
+  "observability/tests/test_edge_public_routes.py": [
+   "kubernetes/apps/**",
+   "kubernetes/clusters/wsl-02/**",
+   "kubernetes/clusters/wsl/**",
+   "kubernetes/components/agent-policy-check/kustomization.yaml",
+   "kubernetes/components/cnpg-cluster/cluster.yaml",
+   "kubernetes/components/cnpg-cluster/kustomization.yaml",
+   "kubernetes/components/cnpg-cluster/objectstore.yaml",
+   "kubernetes/components/cnpg-cluster/scheduledbackup.yaml",
+   "kubernetes/components/cnpg-standby/kustomization.yaml",
+   "kubernetes/components/edge-route/closed/kustomization.yaml",
+   "kubernetes/components/edge-route/closed/policy.yaml",
+   "kubernetes/components/edge-route/group/kustomization.yaml",
+   "kubernetes/components/edge-route/no-public/kustomization.yaml",
+   "kubernetes/components/edge-route/open/kustomization.yaml",
+   "kubernetes/components/edge-route/open/policy.yaml",
+   "kubernetes/components/edge-route/public/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/policy.yaml",
+   "kubernetes/components/edge-route/signed-in/sign-in.yaml",
+   "kubernetes/flux/meta/**",
+   "observability/tests/test_edge_public_routes.py"
+  ],
+  "observability/tests/test_edge_route_parts.py": [
+   "kubernetes/apps/**",
+   "kubernetes/components/edge-route/signed-in/sign-in.yaml",
+   "observability/tests/test_edge_route_parts.py"
+  ],
   "observability/tests/test_edge_routes.py": [
    "kubernetes/**",
    "observability/tests/edge_routes.py",
    "observability/tests/test_edge_routes.py"
+  ],
+  "observability/tests/test_edge_test_9.py": [
+   "kubernetes/**",
+   "observability/*",
+   "observability/rule-tests/**",
+   "observability/tests/test_edge_test_9.py",
+   "observability/tests/test_hand_written_rules.py",
+   "observability/vector-tests/**"
   ],
   "observability/tests/test_embed_hosts.py": [
    "kubernetes/apps/ai/agents/monitoring/app/heartbeat-prometheusrule.yaml",
@@ -853,24 +904,6 @@
    "observability/tests/test_household_ui_proxy.py",
    "observability/tests/test_ui_proxy.py",
    "observability/vector-tests/**"
-  ],
-  "observability/tests/test_household_vault.py": [
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/job.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/seed.mjs",
-   "kubernetes/apps/ai/agents/finance/vault-seed/ks.yaml",
-   "kubernetes/apps/ai/agents/household/agent/app/deployment.yaml",
-   "kubernetes/apps/ai/agents/household/agent/config/openclaw-port.json",
-   "kubernetes/apps/ai/agents/household/agent/config/openclaw.json",
-   "kubernetes/apps/ai/agents/household/agent/config/policy.jsonc",
-   "kubernetes/apps/ai/agents/household/kustomization.yaml",
-   "kubernetes/apps/ai/agents/household/vault-seed/app/job.yaml",
-   "kubernetes/apps/ai/agents/household/vault-seed/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/household/vault-seed/app/seed.mjs",
-   "kubernetes/apps/ai/agents/household/vault-seed/ks.yaml",
-   "kubernetes/apps/ai/agents/household/vault-share/app/volumes.yaml",
-   "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
-   "observability/tests/test_household_vault.py"
   ],
   "observability/tests/test_infra_database.py": [
    "kubernetes/apps/ai/agents/infra/backup-mover.yaml",
@@ -1209,33 +1242,15 @@
    "observability/vector-tests/**"
   ],
   "observability/tests/test_infra_vault.py": [
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/job.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-seed/app/seed.mjs",
-   "kubernetes/apps/ai/agents/finance/vault-seed/ks.yaml",
    "kubernetes/apps/ai/agents/infra/agent/app/backup.yaml",
    "kubernetes/apps/ai/agents/infra/agent/app/deployment.yaml",
    "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json",
+   "kubernetes/apps/ai/agents/infra/agent/config/read-guidance.md",
    "kubernetes/apps/ai/agents/infra/kustomization.yaml",
    "kubernetes/apps/ai/agents/infra/vault-backup/app/backup.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-backup/app/kustomization.yaml",
    "kubernetes/apps/ai/agents/infra/vault-backup/ks.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-seed/app/job.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-seed/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-seed/app/seed.mjs",
-   "kubernetes/apps/ai/agents/infra/vault-seed/ks.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-server/app/deployment.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-server/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-server/app/networkpolicy.yaml",
-   "kubernetes/apps/ai/agents/infra/vault-server/ks.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/app/backup.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/ks.yaml",
-   "kubernetes/apps/ai/agents/main/vault-server/app/deployment.yaml",
-   "kubernetes/apps/ai/agents/main/vault-server/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/main/vault-server/app/networkpolicy.yaml",
-   "kubernetes/apps/ai/agents/main/vault-server/ks.yaml",
-   "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
+   "kubernetes/apps/ai/agents/infra/vault-share/app/claims.yaml",
+   "kubernetes/apps/ai/agents/infra/vault-share/app/volumes.yaml",
    "observability/tests/test_infra_vault.py"
   ],
   "observability/tests/test_ingress_snippets.py": [
@@ -1333,29 +1348,21 @@
    "kubernetes/clusters/wsl/apps/kustomization.yaml",
    "kubernetes/clusters/wsl/flux-system/gotk-sync.yaml",
    "kubernetes/components/agent-policy-check/kustomization.yaml",
+   "kubernetes/components/edge-route/group/kustomization.yaml",
+   "kubernetes/components/edge-route/public/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/kustomization.yaml",
+   "kubernetes/components/edge-route/signed-in/policy.yaml",
+   "kubernetes/components/edge-route/signed-in/sign-in.yaml",
    "observability/inventory.py",
    "observability/tests/test_ai_inventory.py",
    "observability/tests/test_main_read_servers.py"
   ],
   "observability/tests/test_main_vault.py": [
-   "kubernetes/apps/ai/agents/finance/vault-server/app/deployment.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/app/networkpolicy.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/ks.yaml",
-   "kubernetes/apps/ai/agents/main/**",
+   "kubernetes/apps/ai/agents/**",
    "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
    "kubernetes/apps/ai/mcp-gateway/app/networkpolicy.yaml",
+   "kubernetes/apps/storage/nfs-server/admission/nfsvolumes.yaml",
    "observability/tests/test_main_vault.py"
-  ],
-  "observability/tests/test_main_vault_backup.py": [
-   "kubernetes/apps/ai/agents/finance/vault-backup/app/backup.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-backup/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-backup/ks.yaml",
-   "kubernetes/apps/ai/agents/main/kustomization.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/app/backup.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/app/kustomization.yaml",
-   "kubernetes/apps/ai/agents/main/vault-backup/ks.yaml",
-   "observability/tests/test_main_vault_backup.py"
   ],
   "observability/tests/test_mcp_gateway.py": [
    "kubernetes/**",
@@ -1459,6 +1466,7 @@
    "kubernetes/apps/photo-archive/archive-audit/app/cronjob.yaml",
    "kubernetes/apps/photo-archive/archive-audit/app/networkpolicy.yaml",
    "kubernetes/apps/photo-archive/archive-audit/app/scripts/audit.py",
+   "kubernetes/apps/photo-archive/lib/**",
    "observability/tests/photo_archive_fake_s3.py",
    "observability/tests/test_photo_archive_audit.py"
   ],
@@ -1663,6 +1671,10 @@
    "bin/site-failover",
    "observability/tests/test_site_failover_restores.py"
   ],
+  "observability/tests/test_ski_elevation_try.py": [
+   "kubernetes/apps/ski-elevation/**",
+   "observability/tests/test_ski_elevation_try.py"
+  ],
   "observability/tests/test_ski_planner_summary_test.py": [
    "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml",
    "kubernetes/apps/ai/litellm/app/configmap.yaml",
@@ -1691,6 +1703,17 @@
    "kubernetes/apps/production/things-api/app/ingress-things-api-admin.yaml",
    "kubernetes/apps/production/things-api/app/ingress-things-api.yaml",
    "kubernetes/apps/production/things-api/app/kustomization.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-admin/httproute.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-admin/kustomization.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-admin/rewrite.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-admin/traffic.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-old-webhook/httproute.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-old-webhook/kustomization.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api-old-webhook/traffic.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api/httproute.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api/kustomization.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api/rewrite.yaml",
+   "kubernetes/apps/production/things-api/app/routes/things-api/traffic.yaml",
    "kubernetes/apps/production/things-api/app/secrets.sops.yaml",
    "kubernetes/apps/production/things-api/app/service.yaml",
    "observability/tests/test_things_api_secret.py"
@@ -1702,46 +1725,6 @@
    "observability/tests/test_hand_written_rules.py",
    "observability/tests/test_ui_proxy.py",
    "observability/vector-tests/**"
-  ],
-  "observability/tests/test_vault_restore_test.py": [
-   "**"
-  ],
-  "observability/tests/test_vault_seed.py": [
-   ".betterleaks.toml",
-   ".pre-commit-config.yaml",
-   "kubernetes/apps/ai/agents/finance/**",
-   "kubernetes/apps/ai/agents/monitoring/app/heartbeat-prometheusrule.yaml",
-   "kubernetes/apps/ai/agents/monitoring/app/prometheusrule.yaml",
-   "kubernetes/apps/ai/litellm/app/prometheusrule.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/agents-lab.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/desktop-backups.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/pod-capacity.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/radio-gateway.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/ski-planner.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml",
-   "kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml",
-   "kubernetes/apps/monitoring/vector/agent-platform/config/vector.yaml",
-   "kubernetes/apps/monitoring/vector/agent-platform/helmrelease.yaml",
-   "kubernetes/apps/monitoring/vector/aggregator/config/vector.yaml",
-   "kubernetes/apps/monitoring/vector/aggregator/helmrelease.yaml",
-   "kubernetes/apps/security/wazuh-settings/app/alerts.yaml",
-   "observability/*",
-   "observability/rule-tests/**",
-   "observability/tests/test_hand_written_rules.py",
-   "observability/tests/test_vault_seed.py",
-   "observability/vector-tests/**"
-  ],
-  "observability/tests/test_vault_server.py": [
-   "kubernetes/apps/ai/agents/finance/kustomization.yaml",
-   "kubernetes/apps/ai/agents/finance/namespace.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-backup/app/backup.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-backup/ks.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/app/deployment.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/app/networkpolicy.yaml",
-   "kubernetes/apps/ai/agents/finance/vault-server/ks.yaml",
-   "kubernetes/apps/ai/agents/household/agent/app/backup.yaml",
-   "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
-   "observability/tests/test_vault_server.py"
   ],
   "observability/tests/test_vault_shares.py": [
    "kubernetes/apps/production/sites/app/deployment.yaml",

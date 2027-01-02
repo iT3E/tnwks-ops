@@ -10,7 +10,13 @@ configMapGenerator:
       - ./scripts/fetch.py
       - ./scripts/convert.sh
       - ./scripts/measure.py
+      - ./scripts/stay.py
+      - ./scripts/system.sh
       - ./scripts/marks.csv
+      - ./scripts/spots.py
+      - ./scripts/places.json
+      - ./scripts/libraries.txt
+      - ./scripts/tree_cover.py
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

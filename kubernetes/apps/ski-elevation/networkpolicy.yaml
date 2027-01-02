@@ -2,8 +2,11 @@
 # The parent of the apps applies this file: the Flux account of an app may not write a
 # Cilium policy (docs/operations/flux-lockdown.md).
 #
-# What the job may reach: the store of the USGS that has the tile, and DNS for that one
-# name. Nothing calls it.
+# What the job may reach, and DNS for these names only. Nothing calls it.
+#   prd-tnm.s3.amazonaws.com              the elevation tile, from the store of the USGS
+#   planetarycomputer.microsoft.com       the search for the aerial photos of the USDA
+#   naipeuwest.blob.core.windows.net      these photos
+#   files.pythonhosted.org                the libraries for the trees, each with its SHA-256
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -27,8 +30,14 @@ spec:
           rules:
             dns:
               - matchName: prd-tnm.s3.amazonaws.com
+              - matchName: planetarycomputer.microsoft.com
+              - matchName: naipeuwest.blob.core.windows.net
+              - matchName: files.pythonhosted.org
     - toFQDNs:
         - matchName: prd-tnm.s3.amazonaws.com
+        - matchName: planetarycomputer.microsoft.com
+        - matchName: naipeuwest.blob.core.windows.net
+        - matchName: files.pythonhosted.org
       toPorts:
         - ports:
             - port: "443"

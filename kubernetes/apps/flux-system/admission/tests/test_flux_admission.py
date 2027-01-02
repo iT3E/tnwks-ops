@@ -888,8 +888,12 @@ class FluxAdmission(unittest.TestCase):
         # path, lets each case through and warns on the ones it would refuse.
         try:
             apply_policy(["Audit", "Warn"])
-            deny = next(c for c in cases() if c[3] == "deny")
-            wait_for("audit and warn", lambda: send(deny)[0] in (200, 201))
+            # One case of each policy: the API server can take up the change of
+            # one binding before that of the other.
+            denied = [c for c in cases() if c[3] == "deny"]
+            scope = next(c for c in denied if c[0] != "pod-account")
+            pods = next(c for c in denied if c[0] == "pod-account")
+            wait_for("audit and warn", lambda: all(send(c)[0] in (200, 201) for c in (scope, pods)))
             for case in cases():
                 status, _, warnings = send(case)
                 warned = any(m in w for w in warnings for m in MARKERS)
@@ -994,6 +998,128 @@ class FluxAdmission(unittest.TestCase):
             wait_for("the policy of git", lambda: not refused(send(own)) and refused(send(accounts[0])), 30)
         finally:
             apply_policy(GIT_ACTIONS)
+
+
+class FailoverTest(unittest.TestCase):
+    """What the role and the admission rule of the Job edge-test-9 permit
+    together (networking/envoy-gateway/test-9), asked as its account."""
+
+    USER = "system:serviceaccount:networking:edge-test-9"
+    RULE = "edge-test-9 may"
+    PODS = "/api/v1/namespaces/networking/pods"
+    SCALE = "/apis/apps/v1/namespaces/networking/deployments/{}/scale"
+    ROUTES = "/apis/gateway.networking.k8s.io/v1/namespaces/networking/httproutes"
+    COST = "controller.kubernetes.io/pod-deletion-cost"
+    GATEWAY = "gateway.envoyproxy.io/owning-gateway-name"
+    SPACE = "gateway.envoyproxy.io/owning-gateway-namespace"
+
+    @classmethod
+    def setUpClass(cls):
+        def make(path, doc):
+            status, body, _ = call("POST", path, doc)
+            assert status in (201, 409), (path, status, body.get("message"))
+
+        wait_for("API server", lambda: call("GET", "/readyz")[0] == 200)
+        crd = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions"
+        # The kind with an open schema: the rule has to refuse by itself.
+        make(crd, {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+                   "metadata": {"name": "httproutes.gateway.networking.k8s.io",
+                                "annotations": {"api-approved.kubernetes.io": "unapproved, a stand-in of a test"}},
+                   "spec": {"group": "gateway.networking.k8s.io", "scope": "Namespaced",
+                            "names": {"kind": "HTTPRoute", "plural": "httproutes", "singular": "httproute",
+                                      "listKind": "HTTPRouteList"},
+                            "versions": [{"name": "v1", "served": True, "storage": True, "schema": {"openAPIV3Schema": {
+                                "type": "object", "x-kubernetes-preserve-unknown-fields": True}}}]}})
+        wait_for("the kind HTTPRoute", lambda: call("GET", cls.ROUTES)[0] == 200)
+        for namespace in ("networking", "selfhosted"):
+            make("/api/v1/namespaces", obj("Namespace", namespace))
+        with open("/work/edge_test_9.json", encoding="utf-8") as f:
+            for doc in json.load(f):
+                make(collection(doc), doc)
+        for name, labels in {
+            "controller": {"control-plane": "envoy-gateway"},
+            "proxy": {cls.GATEWAY: "public", cls.SPACE: "networking"},
+            "other-proxy": {cls.GATEWAY: "internal", cls.SPACE: "networking"},
+            "stranger": {"app": "stranger"},
+        }.items():
+            make(cls.PODS, obj("Pod", name, "networking", labels, spec={"containers": [container()]}))
+        for name in ("envoy-gateway", "stranger"):
+            make("/apis/apps/v1/namespaces/networking/deployments", obj(
+                "Deployment", name, "networking", spec={
+                    "replicas": 2, "selector": {"matchLabels": {"app": name}},
+                    "template": {"metadata": {"labels": {"app": name}}, "spec": {"containers": [container()]}}}))
+        for name in ("edge-test-9", "edge-test-public"):
+            make(cls.ROUTES, cls.route(name))
+        wait_for("the rule of the Job", lambda: cls.RULE in cls.ask("DELETE", cls.PODS + "/stranger")[1], 60)
+
+    @classmethod
+    def ask(cls, method, path, body=None):
+        """The status and the message of a dry run as the account."""
+        status, answer, _ = call(method, path + "?dryRun=All", body, cls.USER,
+                                 "application/merge-patch+json" if method == "PATCH" else "application/json")
+        return status, answer.get("message", "") if status >= 400 else ""
+
+    @staticmethod
+    def route(name, gateway="public", path="/edge-test-9", **rule):
+        return {"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+                "metadata": {"name": name, "namespace": "networking"},
+                "spec": {"parentRefs": [{"name": gateway, "sectionName": "test"}], "hostnames": ["test.invalid"],
+                         "rules": [{"matches": [{"path": {"type": "PathPrefix", "value": path}}], **rule}]}}
+
+    def permitted(self, *request):
+        status, message = self.ask(*request)
+        self.assertIn(status, (200, 201), (request[:2], message))
+
+    def refused_by_the_rule(self, *request):
+        status, message = self.ask(*request)
+        self.assertNotIn(status, (200, 201), request)
+        self.assertIn(self.RULE, message, request)
+
+    def refused_by_the_role(self, *request):
+        status, message = self.ask(*request)
+        self.assertEqual(status, 403, request)
+        self.assertNotIn(self.RULE, message, request)
+
+    def test_the_steps_of_the_test(self):
+        cost = {"metadata": {"annotations": {self.COST: "-1000"}}}
+        self.permitted("PATCH", self.PODS + "/controller", cost)
+        for replicas in (1, 2):
+            self.permitted("PATCH", self.SCALE.format("envoy-gateway"), {"spec": {"replicas": replicas}})
+        self.permitted("DELETE", self.PODS + "/proxy")
+        self.permitted("DELETE", self.ROUTES + "/edge-test-9")
+        self.assertEqual(call("DELETE", self.ROUTES + "/edge-test-9")[0], 200)
+        self.permitted("POST", self.ROUTES, self.route("edge-test-9"))
+
+    def test_other_pods(self):
+        for name in ("controller", "other-proxy", "stranger"):
+            self.refused_by_the_rule("DELETE", f"{self.PODS}/{name}")
+        for name in ("proxy", "other-proxy", "stranger"):
+            self.refused_by_the_rule("PATCH", f"{self.PODS}/{name}", {"metadata": {"annotations": {self.COST: "-1"}}})
+        for change in ({"metadata": {"annotations": {"other": "x"}}}, {"metadata": {"labels": {"app": "x"}}},
+                       {"metadata": {"labels": {"control-plane": None}}}, {"metadata": {"finalizers": ["a.test/x"]}},
+                       {"spec": {"containers": [{"name": "app", "image": "registry.invalid/other:1"}]}}):
+            self.refused_by_the_rule("PATCH", self.PODS + "/controller", change)
+
+    def test_other_scales(self):
+        for replicas in (0, 3):
+            self.refused_by_the_rule("PATCH", self.SCALE.format("envoy-gateway"), {"spec": {"replicas": replicas}})
+        self.refused_by_the_role("PATCH", self.SCALE.format("stranger"), {"spec": {"replicas": 1}})
+
+    def test_other_routes(self):
+        for route in (self.route("other"), self.route("edge-test-9", gateway="internal"),
+                      self.route("edge-test-9", path="/"), self.route("edge-test-9", matches=[]),
+                      self.route("edge-test-9", backendRefs=[{"name": "app", "port": 80}]),
+                      self.route("edge-test-9", filters=[{"type": "URLRewrite"}])):
+            self.refused_by_the_rule("POST", self.ROUTES, route)
+        self.refused_by_the_role("DELETE", self.ROUTES + "/edge-test-public")
+
+    def test_other_objects(self):
+        for path in ("/api/v1/namespaces/networking/secrets", "/api/v1/namespaces/selfhosted/pods",
+                     self.ROUTES, "/apis/apps/v1/namespaces/networking/deployments"):
+            self.refused_by_the_role("GET", path)
+
+    def test_another_account_is_not_limited(self):
+        self.assertEqual(call("DELETE", self.PODS + "/stranger?dryRun=All")[0], 200)
 
 
 if __name__ == "__main__":

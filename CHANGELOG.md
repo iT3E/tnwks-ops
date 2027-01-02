@@ -3,6 +3,82 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.891.0 - 2027-01-02
+
+### Changed
+
+* ski-planner: the bare address opens the new page
+
+### Fixed
+
+* networking: the failover test of the edge may remove its own route again. The ConfigMap of its script no longer has a name that the role lists.
+
+## v2.890.0 - 2027-01-02
+
+### Changed
+
+* ski-dev: the dev site shows the open pull request 76 of the ski planner, and its bare address opens the new page
+
+## v2.889.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its run that makes the 3D ground of three invented places
+
+## v2.888.1 - 2027-01-02
+
+### Fixed
+
+* ski-elevation: the right hashes of the Python libraries, a library of the system that they need, and log parts that can be read whole. One run on 2 January at 16:40 UTC
+
+## v2.888.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its run that makes the 3D ground of three invented places
+
+## v2.887.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: one run on 2 January at 13:25 UTC, which makes the 3D ground of three invented places
+
+## v2.886.0 - 2027-01-02
+
+### Changed
+
+* The suspended job ski-elevation-try can make the 3D ground of three invented places, with the command of the ski planner that is not released yet. It may reach three more hosts (aerial photos and Python libraries), and its memory limit is 2 GiB. It does not run before one more pull request
+
+## v2.885.0 - 2027-01-02
+
+### Added
+
+* A Job that tests on the live public Gateway of site 1 that one of the two controller pods is enough when a proxy restarts (kubernetes/apps/networking/envoy-gateway/test-9/). It has a role and an admission rule of its own, and it goes away after its run.
+
+## v2.884.0 - 2027-01-02
+
+### Changed
+
+* ski-dev: the dev site runs release 0.43.0 of the ski planner
+
+## v2.883.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its last run, which passed with a limit of 5 m
+
+## v2.882.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: the third run once more, on 2 January at 06:40 UTC, and its log stays for 3 hours
+
+## v2.881.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its third run
+
 ## v2.880.0 - 2027-01-02
 
 ### Removed
