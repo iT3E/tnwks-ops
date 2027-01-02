@@ -34,7 +34,9 @@ EDGE = 0.01  # degrees. So far from the edge of the tile, each cell has its four
 # would end all of it, and the log with it.
 MOST_HEAP = 1600 * 2**20
 MOST_S = 600  # for one step
-PART = 3000  # characters. One read of the log gives 4,000
+# Characters. One read of the log shows the first 2,000 of the line that it starts with, so a line
+# stays under that with its number and its CRC-32.
+PART = 1800
 # Characters of all numbered lines. The whole log stays under 1 MB: the rest is for the other lines and
 # for the time that the cluster writes before each one.
 MOST_EXPORT = 940_000
@@ -186,8 +188,13 @@ def trees(place: str) -> bool:
         GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
     )
     if done:
-        about = json.loads((WORK / f"trees/{place}.trees.json").read_text())
-        print(f"  trees of {place}: {about['share_under_trees']:.1%} of the land, photos of {about['photo_year']}")
+        # Only for the log. What counts is if the command takes the file, so a fault here ends nothing.
+        try:
+            about = json.loads((WORK / f"trees/{place}.trees.json").read_text())
+            said = f"{about['share_under_trees']:.1%} of the land, photos of {about['photo_year']}"
+        except (OSError, ValueError, KeyError, TypeError) as fault:
+            said, done = f"the file about them is missing or broken, {type(fault).__name__}", False
+        print(f"  trees of {place}: {said}")
     return done
 
 

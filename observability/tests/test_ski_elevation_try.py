@@ -24,6 +24,9 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from packaging import tags
+from packaging.specifiers import SpecifierSet
+from packaging.utils import parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parents[2]
 TRY = ROOT / "kubernetes/apps/ski-elevation"
@@ -179,6 +182,49 @@ def test_the_libraries_come_from_one_host_with_their_hash():
         assert re.fullmatch(r"https://files\.pythonhosted\.org/packages/\S+\.whl --hash=sha256:[0-9a-f]{64}", line)
 
 
+LIBRARIES = json.loads(Path(__file__).with_name("ski_elevation_libraries.json").read_text())["files"]
+
+
+def library_faults(lines):
+    """What is wrong in the list, beside what the index said about each file when we read it."""
+    index, faults = {x["address"]: x for x in LIBRARIES}, []
+    for line in lines:
+        address, _, found = line.partition(" --hash=sha256:")
+        about = index.get(address)
+        if about is None:
+            faults.append("not read from the index")
+        elif found == about["sha256_of_its_metadata"]:
+            faults.append(f"{about['file']}: the hash of the metadata")
+        elif found != about["sha256_of_the_file"]:
+            faults.append(f"{about['file']}: an other hash")
+    return faults
+
+
+def test_each_hash_is_the_one_of_the_file():
+    """In run 4 seven of them were the hash of the metadata, which the index lists beside the file."""
+    lines = [x for x in (TRY / "app/scripts/libraries.txt").read_text().splitlines() if x[0] != "#"]
+    assert len(lines) == len(LIBRARIES) == 8
+    assert library_faults(lines) == []
+    for about in LIBRARIES:
+        assert about["address"].rsplit("/", 1)[1] == about["file"]
+        assert about["read_from"] and about["sha256_of_the_file"] != about["sha256_of_its_metadata"]
+    wrong = [f"{x['address']} --hash=sha256:{x['sha256_of_its_metadata']}" for x in LIBRARIES]
+    faults = library_faults(wrong)
+    assert len(faults) == 8 and sum("the hash of the metadata" in f for f in faults) == 7
+    assert library_faults([lines[0][:-1] + ("0" if lines[0][-1] != "0" else "1")]) == [f"{LIBRARIES[0]['file']}: an other hash"]
+
+
+def test_each_library_fits_the_python_of_the_image():
+    """The image is python:3.13 on Debian 13, which has glibc 2.41, for x86-64."""
+    platforms = [f"manylinux_2_{n}_x86_64" for n in range(41, 16, -1)]
+    fits = {*tags.cpython_tags((3, 13), platforms=platforms), *tags.compatible_tags((3, 13), "cp313", platforms)}
+    for about in LIBRARIES:
+        assert parse_wheel_filename(about["file"])[3] & fits, about["file"]
+        assert "3.13" in SpecifierSet(about["requires_python"] or "")
+    for other in ("a-1-cp314-cp314-manylinux_2_28_x86_64.whl", "a-1-cp313-cp313-manylinux_2_28_aarch64.whl", "a-1-cp313-cp313-musllinux_1_2_x86_64.whl"):
+        assert not parse_wheel_filename(other)[3] & fits
+
+
 def test_the_places_are_invented_and_on_the_tile():
     """This repository is public. No real place of the planner may be here."""
     places = json.loads((TRY / "app/scripts/places.json").read_text())["places"]
@@ -221,21 +267,25 @@ def unpacked(lines):
 @pytest.fixture
 def job(spots, monkeypatch, capsys):
     """The job with made-up steps. broken: the tree tool ends well, and the command refuses its file.
-    sizes: of the ground and of the trees of each place, in bytes that do not pack."""
+    sizes: of the ground and of the trees of each place, in bytes that do not pack.
+    tree_files: what the tree tool leaves for a place in place of a good file. None is no file."""
 
-    def start(libraries=True, broken=(), no_ground=(), sizes=None):
+    def start(libraries=True, broken=(), no_ground=(), sizes=None, tree_files=None):
         sizes = {"small": (900, 300), "middle": (900, 300), "large": (900, 300)} | (sizes or {})
 
         def tool(what, name, *rest, **env):
             if name.endswith(".py"):
-                about = {"share_under_trees": 0.25, "photo_year": "2020"}
-                (spots.WORK / f"trees/{rest[0]}.trees.json").write_text(json.dumps(about))
+                about = json.dumps({"share_under_trees": 0.25, "photo_year": "2020"})
+                about = (tree_files or {}).get(rest[0], about)
+                if about is not None:
+                    (spots.WORK / f"trees/{rest[0]}.trees.json").write_text(about)
                 return True, ""
             place, wants = rest[-1], "--trees" in rest
             assert not wants or (spots.WORK / "trees").is_dir()
             folder = Path(rest[rest.index("--out") + 1])
             folder.mkdir(exist_ok=True)
-            if place in no_ground or (wants and place in broken):
+            refused = place in broken or (tree_files or {}).get(place) is not None
+            if place in no_ground or (wants and refused):
                 return False, ""
             has = wants and (spots.WORK / f"trees/{place}.trees.json").exists()
             size = sizes[place][0] + sizes[place][1] * has
@@ -282,6 +332,16 @@ def test_trees_that_are_not_in_the_files_do_not_count(job):
     assert (len(files["small.bin"]), len(files["middle.bin"])) == (1200, 900)
 
 
+@pytest.mark.parametrize("left", [None, "", "{broken", "{}", "[]", '{"share_under_trees": "x", "photo_year": "2020"}'])
+def test_the_ground_comes_out_when_the_file_about_the_trees_is_missing_or_broken(job, left):
+    """The tree tool ended with 0 and left no good file. The others and RESULT come out all the same."""
+    code, said, files, text = job(tree_files={"middle": left})
+    assert (code, said) == (1, "2 of 3; middle: no trees")
+    assert (len(files["small.bin"]), len(files["middle.bin"]), len(files["large.bin"])) == (1200, 900, 1200)
+    assert "  trees of middle: the file about them is missing or broken, " in text
+    assert "  trees of large: 25.0% of the land, photos of 2020\n" in text
+
+
 def test_the_ground_comes_out_also_with_no_libraries(job):
     assert job(libraries=False)[:2] == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
 
@@ -290,6 +350,25 @@ def test_a_place_with_no_ground(job):
     code, said, files, _ = job(no_ground=("small",))
     assert (code, said) == (1, "2 of 3; small: no ground")
     assert "small.bin" not in files
+
+
+def read_from_the_end(log, tail):
+    """What our log reader gives: over 4,000 characters only the first and the last 2,000."""
+    text = "\n".join(log.splitlines()[-tail:])
+    return text if len(text) <= 4000 else f"{text[:2000]}\n[cut]\n{text[-2000:]}"
+
+
+@pytest.mark.parametrize("middle", [(900, 300), (400_000, 200_000)])
+def test_each_part_can_be_read_whole_by_its_number(job, middle):
+    """A part of 3,000 characters did not come back whole in run 4."""
+    *_, files, log = job(sizes={"middle": middle})
+    log += "END spots.py ended with code 0. The log stays for 3 hours.\n"  # as stay.py does
+    (head,) = [line for line in log.splitlines() if line.startswith("EXPORT ")]
+    count = int(re.search(r"(\d+) parts", head)[1])
+    read = [read_from_the_end(log, count - i + 2).splitlines()[0] for i in range(1, count + 1)]
+    assert unpacked([head, *read]) == files
+    assert count <= 520
+    assert len(log.encode()) < 1_048_576  # over it the reader gives nothing
 
 
 @pytest.mark.parametrize(

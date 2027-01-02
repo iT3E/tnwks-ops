@@ -23,6 +23,7 @@ In runs 1 to 3 the last step was `measure`, with `measure.py`. Run 4 takes only 
 | 3 once more, 2 January 2027, 06:40 UTC | n38w108 | the same file and the same rules, because nobody read the log of run 3. Pass on tile 3, after one open run and one added rule: with the limit of 5 m, the largest miss is 1.37 m of the 8 marks taken and 3.57 m of all 99 that fit, and a shift of 5 cells to each side is seen. No mark was on steep ground, so this says nothing on steep ground |
 
 | 4, 2 January 2027, 13:25 UTC | n38w108 | the 3D ground of 3 of 3 invented places: 0.18, 0.40 and 0.39 MB, 0.6 to 1.4 s and at most 45 MiB for each. The check of the file passed, with a largest miss of 1.37 m of the 8 marks taken. No trees: libraries.txt had the hashes of the metadata of the Python libraries and not of their files, so none was installed |
+| 5 | n38w108 | not started. Run 4 again, with the right hashes for the trees and with shorter parts in the log |
 
 The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
 ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
@@ -72,7 +73,7 @@ its last line, which begins with END. A run that breaks in `fetch` or `convert` 
 kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
 ```
 
-## Run 4: the 3D ground of invented places
+## Runs 4 and 5: the 3D ground of invented places
 
 `docs/spot-ground.md` in tnwks-ski-planner has the steps that make the files of the 3D view for a place.
 No step had run with a real elevation file. This run does all of them one time and prints the
@@ -102,9 +103,11 @@ is the one of run 3. This repository is public, so no real place of the planner 
   measured.
 
 **The files come out through the log.** The last lines before END are `EXPORT` with a SHA-256, and then
-numbered lines: `PART`, number, CRC-32, and 3,000 characters or less. Each one fits a log reader that gives 4,000
-characters, and can be asked for by its number. In run 4 that was not enough: a reader that sees only the
-last 256 KB of a log finds no part before that. All parts together are base64 of a `tar.xz`. The whole log stays
+numbered lines: `PART`, number, CRC-32, and 1,800 characters or less. Our log reader shows the first 2,000
+characters of what it is asked for, so it shows each of these lines whole. END is the last line, so part
+i of n is the first line with `--tail` at n - i + 2. One call gives one part: about 230 for the ground alone, and 520 at
+most. In run 4 a part had 3,000 characters, and nobody could read them whole. The reader takes no log over
+1,048,576 bytes. All parts together are base64 of a `tar.xz`. The whole log stays
 under 1 MB. A place that does not fit comes out with no trees, and if that is still too much, not at all.
 `RESULT` counts what is in the files, and says for each place what is missing and why. With the whole log in one
 file:
