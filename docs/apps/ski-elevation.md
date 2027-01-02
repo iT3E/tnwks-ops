@@ -23,7 +23,7 @@ In runs 1 to 3 the last step was `measure`, with `measure.py`. Run 4 takes only 
 | 3 once more, 2 January 2027, 06:40 UTC | n38w108 | the same file and the same rules, because nobody read the log of run 3. Pass on tile 3, after one open run and one added rule: with the limit of 5 m, the largest miss is 1.37 m of the 8 marks taken and 3.57 m of all 99 that fit, and a shift of 5 cells to each side is seen. No mark was on steep ground, so this says nothing on steep ground |
 
 | 4, 2 January 2027, 13:25 UTC | n38w108 | the 3D ground of 3 of 3 invented places: 0.18, 0.40 and 0.39 MB, 0.6 to 1.4 s and at most 45 MiB for each. The check of the file passed, with a largest miss of 1.37 m of the 8 marks taken. No trees: libraries.txt had the hashes of the metadata of the Python libraries and not of their files, so none was installed |
-| 5 | n38w108 | not started. Run 4 again, with the right hashes for the trees and with shorter parts in the log |
+| 5, 2 January 2027, 16:40 UTC | n38w108 | the 3D ground of 3 of 3 invented places, and the trees of 2. Trees from photos of 2023: small 30.0% of the land in 224 s with 581 MiB, middle 26.5% in 413 s with 1,016 MiB. The large one came to the limit of 600 s for one step, so it has no trees. The library of the system was found, and all files came out of the log with the right SHA-256 |
 
 The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
 ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
