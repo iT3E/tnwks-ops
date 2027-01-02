@@ -1,0 +1,54 @@
+---
+# The proxy pods of the public Gateway, and their Service.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: public
+  namespace: networking
+spec:
+  concurrency: 1
+  # The address of the Service and not of its pods, so that a shared Service
+  # reaches the app of the other site.
+  routingType: Service
+  # The sign-in redirect reads the request before the check, and the answer
+  # of the check after it.
+  filterOrder:
+    - name: envoy.filters.http.lua
+      before: envoy.filters.http.ext_authz
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        name: edge-public
+        type: ClusterIP
+      envoyDeployment:
+        name: edge-public
+        replicas: 2
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  gateway.envoyproxy.io/owning-gateway-name: public
+                  gateway.envoyproxy.io/owning-gateway-namespace: networking
+        # The two containers of a pod have a limit of 512 MiB together.
+        container:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: shutdown-manager
+                      resources:
+                        limits:
+                          memory: 128Mi

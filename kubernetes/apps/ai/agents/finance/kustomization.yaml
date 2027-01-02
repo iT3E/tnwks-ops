@@ -3,24 +3,13 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./namespace.yaml
-  # The network policy of the backup movers (the movers of vault-backup).
-  - ./backup-mover.yaml
   # The standalone finance agent was removed on 2026-12-09. The parts below
   # serve the finance agent of the household.
   # The finance app as a tool of the agent: the proxy that holds the token of
   # the agent at the app, and the MCP server of the app.
   - ./firefly-mcp/ks.yaml
-  # The share of the vault: its two volumes and two claims, mounted by no pod
-  # yet (vault-share/ks.yaml).
-  - ./vault-share/ks.yaml
-  # The vault server of the share, behind the central MCP gateway
-  # (vault-server/ks.yaml). The agent pod mounts the share read only.
-  - ./vault-server/ks.yaml
-  # The nightly snapshot of the share (vault-backup/ks.yaml).
-  - ./vault-backup/ks.yaml
-  # The restore test of the share ran once on 2026-11-20 and passed
-  # (vault-backup/restore-test/). It is not listed: its files stay in git
-  # for the next run, with the name of the snapshot as a placeholder.
-  # The seed of the share ran once on 2026-11-19 (vault-seed/). It is not
-  # listed: its files stay in git, the form of the seeds of infra and of
-  # the share of the coordinator.
+  # The vault share, its vault server and its nightly snapshot went with the
+  # end of the vault servers (effort 0017, WS10). The export /vault-finance is
+  # the share of the finance agent of the household (household/workspace-share,
+  # with its snapshot in household/workspace-backup). The snapshots of before
+  # stay in the repository agents-finance.

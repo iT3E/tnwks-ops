@@ -192,7 +192,7 @@ Mode mirror of OpenShell empties the workspace of a sandbox before its upload. S
 - In mode remote `copy-in` (`share-move.sh in-place`) runs first and copies the old workspaces beside the notes, once. Then the guard proves for each agent that the mount is the export of that agent, and that its sandbox comes from the image of the config and is on that share: it writes a random word to the share through its own mount and reads it through the sandbox. It starts a stopped sandbox and makes a missing one. It never deletes a sandbox that can hold work because of a wrong or a missing answer. The gateway starts only with three proved sandboxes. The states and the steps for a person are in the runbook ("The switch of the household onto its shares").
 - The household pod needs the NFS server to start and to run. A gateway that is down for one agent is down for all three.
 - The sandbox image `ghcr.io/it3e/tnwks-sandbox-image:0.1.0` has the same base as the image of mode mirror, by digest. It adds git, ca-certificates, pytest, PyYAML, ruff, kustomize and kubeconform. The sandbox policy of the household does not change and has no network rule, so none of them reaches a host.
-- The two routes `coordinator-vault` and `finance-vault` keep the keys of the household for a way back, until the vault servers are retired.
+- The vault servers and their routes are retired (WS10), so a way back to mode mirror needs them back first ([runbook](agent-platform-runbook.md#the-switch-of-the-household-onto-its-shares-effort-0017)).
 - The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
 - Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
 - The Job `household-share-check-2` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files. The cluster deletes its pod within seconds after the end, so the log must be followed while the Job runs: the commands are in the runbook ("The switch of the household onto its shares", condition 2). A clash is a line `step=clash`, not a failure. After 45 minutes the script ends itself and says which agents it did not finish (`reason=time-limit`). A Job with the reason `DeadlineExceeded` has no whole result: run it again with the same commands.
@@ -202,7 +202,7 @@ Mode mirror of OpenShell empties the workspace of a sandbox before its upload. S
 Phase 3 of effort 0017 (task 5.3 of the Execution Plan, R16 of the owner) makes the share `10.5.0.3:/agents-infra` (claim `workspace-share`) the workspace of infra: /sandbox in its sandbox, and `/home/node/data/state/workspace-infra` in its gateway.
 
 - The namespace `agents-infra` has the label `agents.home.arpa/workspace-share: "true"`, so the next sandbox pod of infra gets the share. The label comes with the Kustomization `cluster-apps`, and the Deployment with `agents-infra-agent`, which does not depend on it. So the owner suspends `agents-infra-agent` before the merge, and resumes it right after the label is on and a second check shows the share still empty: a sandbox pod made after the label is on gets the share, and the old gateway in mode mirror would fill it ([runbook](agent-platform-runbook.md#the-infra-agent)).
-- The gateway runs two init steps of `shared/scripts/share-move.sh` after `archive`. `copy-in` merges the notes of the vault (/vault) and the workspace of the state volume into the root of the share, and writes the OpenShell sentinel `.openshell-initialized`. It copies only into an empty share, or into one with its own mark `.tnwks-copy-in`; a name in the root of both trees stops it before it writes. `sandbox-reset` runs `shared/scripts/sandbox-reset.sh reset oc-1xq4os1q6gv2p7xa`: it deletes the sandbox and creates it again with the create arguments of OpenClaw, so OpenClaw finds it and does not seed it. Then it writes the marker `.tnwks-workspace-moved`.
+- The gateway runs two init steps of `shared/scripts/share-move.sh` after `archive`. `copy-in` merged the notes of the vault (/vault) and the workspace of the state volume into the root of the share, and wrote the OpenShell sentinel `.openshell-initialized`. The gateway does not mount /vault since WS10: with no marker on the share `copy-in` now fails before it copies, and the gateway does not start. It copies only into an empty share, or into one with its own mark `.tnwks-copy-in`; a name in the root of both trees stops it before it writes. `sandbox-reset` runs `shared/scripts/sandbox-reset.sh reset oc-1xq4os1q6gv2p7xa`: it deletes the sandbox and creates it again with the create arguments of OpenClaw, so OpenClaw finds it and does not seed it. Then it writes the marker `.tnwks-workspace-moved`.
 - Both steps skip when the marker is on the share, so they run at the first start of phase 3 only. `copy-in` writes its mark `.tnwks-copy-in` first. `sandbox-reset` writes the marker, syncs it to the server, and then removes the mark; a start that finds the marker removes a stray mark. The way back (task 5.2) removes both, after its copy succeeded. Each first checks that /share is the NFS mount of the export and lists it: a share that is not mounted or can not be read fails the step, and the pod does not start.
 - `sandbox-reset.sh` takes `reset NAME` or `delete NAME`, and refuses a bare `delete` of the sandbox of infra. `reset` reads each input of the create, the policy file too, before it deletes. It uses the client certificate of the sandbox gateway that `prepare` copies, as `sandbox-start.sh` does: no Kubernetes rights.
 - The config: OpenShell mode `remote` (the sandbox is the one copy, and the share is its disk), prune 0/0 (OpenClaw never prunes the sandbox), the memory index reads the whole workspace, and the vault MCP server and its tools are gone. `archive` skips `workspace-infra`; its backup is the backup of the share.
@@ -228,7 +228,7 @@ The NFS server of the cluster (`kubernetes/apps/storage/nfs-server/`) checks
 only the address of a client, and a kubelet mounts from the address of its
 node. So a pod with an NFS volume in its spec, in a namespace where Pod
 Security allows one, would reach each export that its node reaches. That
-matters once a trust domain has an export of its own for its vault. Two
+matters because each trust domain has an export of its own for its notes. Two
 admission rules
 (`kubernetes/apps/storage/nfs-server/admission/nfsvolumes.yaml`, homelab-wsl
 only) list what is allowed:
@@ -236,7 +236,7 @@ only) list what is allowed:
 | Rule | What it lets in |
 | --- | --- |
 | `nfs-pod-volumes` | A pod with an NFS volume only for a listed namespace, server and exact path: the sites (`production`) and the sites runner (`tools`) on `/export`, and the copy of the network backups (`networking`) on `/gdrive-sync`. The pseudo root, the path of a vault, a variant of a path and another name of the server are not listed |
-| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover. A volume that is being deleted may lose finalizers with no row, and nothing else may change |
+| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: one to read and write, and one to read only for its checks. A volume that is being deleted may lose finalizers with no row, and nothing else may change |
 
 For now the bindings are `Audit` and `Warn`: a pod or a volume off the list
 is let in, with an audit annotation and a warning. A later change turns them
@@ -355,268 +355,49 @@ shows the newest snapshot of `agent-state-v2` `Succeeded`.
 
 ## The vault shares
 
-Each trust domain with a vault gets a share of its own: one NFSv4 export on
-the NFS server of the cluster (`kubernetes/apps/storage/nfs-server/`), on a
-claim of its own. Its vault server is the one writer, and its agent mounts it
-read only. The parts come in steps; this table says what is there now.
+Until the end of 2026 each trust domain with a vault had a vault server, the
+one writer of its share, and its agent mounted the share read only. Effort
+0017 put the notes of each agent into its workspace, and WS10 then took out
+the vault servers, their routes and keys at the MCP gateway, the mounts, the
+seeds and the vault backups of main and finance. An agent reads and writes its
+notes with its normal file tools.
 
-| Part | Now |
-| --- | --- |
-| Claims of the shares | `storage/nfs-vault-main`, `storage/nfs-vault-finance` and `storage/nfs-vault-infra`, in the form of `nfs-gdrive-sync`, bound on the node of the server |
-| Exports | `/vault-main` (`Export_Id` 3), `/vault-finance` (4) and `/vault-infra` (5): read and write for the three nodes of homelab-wsl only, each client squashed to uid and gid 1000, the owner of the root (mode 0700) |
-| Volumes and claims in the trust domains | Two static PersistentVolumes for each share and their two claims, `vault-rw` and `vault-ro`, in `agents-main`, `agents-finance`, `agents-household` (on `/vault-main`) and `agents-infra` (`kubernetes/apps/ai/agents/<domain>/vault-share/`). Bound. The infra claims are mounted by no pod yet |
-| The vault server of finance | `vault-server` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-server/`): one pod on `vault-rw`, behind the route `finance-vault` of the central MCP gateway (below) |
-| The backup of the finance share | The SnapshotPolicy `vault` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-backup/`): each night, the claim `vault-ro` to the repository `agents-finance`, with the retention of the state volume |
-| The restore test of the finance share | A template `kubernetes/apps/ai/agents/finance/vault-backup/restore-test/`, listed for one run: the Restore `vault-restore-test` of one `Succeeded` snapshot of the policy `vault` to the scratch claim `vault-restore-test`, then the Job `vault-restore-check`, which compares it with the live share (`vault-ro`, read only) by path and SHA-256 and logs flags and counts only. The second change takes it out of the list, and Flux deletes the Restore, the Job and the scratch claim ([the runbook](agent-platform-runbook.md#the-restore-test-of-the-finance-share)) |
-| The backup of the main share | The SnapshotPolicy `vault` in `agents-main` (`kubernetes/apps/ai/agents/main/vault-backup/`), the same as for finance: each night, the claim `vault-ro` to the repository `agents-main`, with the retention of the state volume. The first run (`runOnCreate`) is of the empty share |
-| The seed of the finance share | A one-time Job `vault-seed` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-seed/`), which ran once on 2026-11-19 with `result=ok` and is not listed now ([The seed of the finance share](#the-seed-of-the-finance-share)) |
-| The mount of the finance agent | The claim `vault-ro` at `/vault` in the agent pod (the product, its repair step and the index step), with `readOnly: true` on the claim and on each mount. `/vault` is the path of the vault server too, so a path from a memory search works in a vault tool call. The index reads `/vault` (`memory.search.extraPaths`, Markdown only) and polls (`CHOKIDAR_USEPOLLING`), because a write of the vault server gives no file event on this mount. The agent calls the nine tools as `vault__*` through the route `finance-vault`, with its key. Until the seed, the index also reads the copy on the state volume |
-| Active memory of finance | The stock plugin `active-memory` of the product, with the settings of the host: the agent `main`, direct and group chats, query mode `recent`, prompt style `recall-heavy`, a limit of 25 s, summaries of 220 characters, its log on. Mode `always` (a recall on each eligible turn), on a model of its own: `claude-haiku-bridge-finance`, Claude Haiku 5.5 on the model bridge with the bridge key of finance; `claude-sonnet-bridge-finance` and the two `agents-finance-*-bedrock` names are there to switch to (`docs/apps/litellm.md`, "The recall models of the infra agent"). Its list of chat ids is not in git; the finance bot takes the direct chat of the owner only. An eligible reply waits for the recall, up to 25 s |
-| Active memory of main | The same plugin with the same settings in the config of the main agent, on `claude-haiku-bridge-main` (the bridge key of main). It takes effect at the start of the agent, which has no pod yet |
-| Active memory of the household | The same settings for the coordinator and the finance agent, mode `always`, and recall on `litellm/claude-haiku-bridge-main`: the household is one trust domain, so the one config of the plugin uses the bridge of the coordinator for both agents. `agents-household-haiku-bedrock` and `agents-household-sonnet-bedrock` are the backup, and both keys list all four names |
-| Active memory of infra | Mode `always` on `claude-haiku-bridge-infra`, the direct chats of the infra agent only |
-| The vault server of infra | `vault-server` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-server/`): the pod of finance in the infra trust domain, on its own claim `vault-rw`, behind the route `infra-vault` of the central MCP gateway, with the key of the infra agent (client `infra`, the hash of the read routes of infra). The probe key of infra may list its tools and call none, as on each read route of infra. The infra agent calls it (the row below) |
-| The mount of the infra agent | As main: the claim `vault-ro` of infra at `/vault` in the agent pod (the gateway, its repair, plugin and key steps, the lock step, the index step and the backup container), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only), and the gateway polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `infra-vault` with `MCP_KEY_INFRA`: nine of the ten tools of the gateway rule (not `read_media_file`), the three write tools since the seed of the share on 2026-12-02 |
-| The backup of the infra share | The SnapshotPolicy `vault` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-backup/`), the same as for main: each night, the claim `vault-ro` to the repository `agents-infra`, with the retention of the state volume. The first run (`runOnCreate`) is of the empty share |
-| The vault server of main | `vault-server` in `agents-main` (`kubernetes/apps/ai/agents/main/vault-server/`): the pod of finance in the main trust domain, on its own claim `vault-rw`, behind the route `main-vault` of the central MCP gateway, with the key of the main agent, which calls it (the row below) |
-| The mount of the main agent | As finance: the claim `vault-ro` of main at `/vault` in the agent pod (the gateway, its repair step and the index step), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only) and polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `main-vault` with `MCP_GATEWAY_KEY`: the six read tools only until the seed of the share, because the seed stops at a share that is not empty, and the step of the seed adds the three write tools (the gateway allows all nine). The values check of the pod stops the start when the SHA-256 of that key is not the hash of the client `main` |
+The exports and the claims in `storage` did not change:
 
-Each share has two volumes, one for each claim:
+| Export (`Export_Id`) | Claim in `storage` | Now |
+| --- | --- | --- |
+| `/vault-main` (3) | `nfs-vault-main` | The live workspace of the coordinator ([The household shares](#the-household-shares)) |
+| `/vault-finance` (4) | `nfs-vault-finance` | The live workspace of finance |
+| `/vault-infra` (5) | `nfs-vault-infra` | The old vault of infra, a copy from before its move. No pod mounts it. It stays until the owner deletes it ([runbook](agent-platform-runbook.md)) |
 
-| Volume | Claim | Mount | For |
-| --- | --- | --- | --- |
-| `nfs-vault-<domain>-rw` | `vault-rw` | `nfsvers=4.1,hard`, read and write | The vault server of the trust domain, the one writer: a write waits for the NFS server and does not end half done |
-| `nfs-vault-<domain>-ro` | `vault-ro` | `nfsvers=4.1,soft,timeo=50,retrans=2,actimeo=3,ro`, read only | The agent pod (the index) and the backup mover: a read fails with an error about 30 seconds after the NFS server stops, and the chat goes on |
+The old vault of infra keeps two sets of objects in `agents-infra`:
 
-The mount options are the values of the rehearsal; the design leaves them
-open. Each volume is on the list of the admission rule
-`nfs-persistent-volumes`, with its server, path, read-only flag and claim,
-and names its claim; each claim names its volume, with no storage class. So
-a claim binds at once, with no pod and no provisioner, and the Flux
-Kustomization `agents-<domain>-vault-share` (after `nfs-admission`) is
-Ready when both claims are `Bound`. The reclaim policy is `Retain`, and the
-files of a share are on its claim in `storage`, not on these objects: when
-a volume or a claim goes out of git, Flux deletes it and the files stay.
-The source and the claim of a volume can not change after it is made; a
-change of either one is a new volume. The export lets each node of the site
-write: the option `ro` of the volume of `vault-ro` makes each mount of it
-read only, and the vault server is the one writer. The flag
-`nfs.readOnly` of the volume does not: for a PersistentVolume the kubelet
-takes the read-only flag from the pod (its claim or its mount), so a pod
-that does not set it would get a mount that writes.
+- `infra/vault-share/`: the volumes `nfs-vault-infra-rw` and
+  `nfs-vault-infra-ro` and their claims `vault-rw` and `vault-ro`. Each volume
+  is on the list of the admission rule `nfs-persistent-volumes`, with its
+  server, path, read-only flag and claim. Nothing mounts `vault-rw`.
+- `infra/vault-backup/`: the SnapshotPolicy `vault`, each night, from
+  `vault-ro` to the repository `agents-infra`.
 
-What is still not there: the change of the two admission rules to
-`Deny`. The seed of the share of the coordinator runs from the
-household ([The seed of the share of the coordinator](#the-seed-of-the-share-of-the-coordinator)).
+**The reclaim policy of each NFS volume is `Retain`.** The files of a share are
+on its claim in `storage`, not on the volume: when a volume or a claim of a
+trust domain goes out of git, Flux deletes the object and the files stay. The
+claims in `storage` have `prune: disabled`, so Flux never deletes those.
 
-The server checks the address of a client only, and a kubelet mounts from
-the address of its node. So a pod address gets no access, and which pod may
-mount which path is the work of the admission rules of NFS volumes
-(`kubernetes/apps/storage/nfs-server/admission/`).
+**The old snapshots stay.** The policies `vault` in `agents-main` and
+`agents-finance` are gone, and kopiur keeps the snapshots of a deleted policy
+in the repository (its default is `Retain`). No retention runs on them any
+more, so they stay until a person deletes them.
 
 A change of the exports restarts the server (Reloader, and a new volume
 changes the pod), and with `Recreate` the sites have no NFS server until the
-new pod is up. The change of this step was rehearsed on a throwaway cluster
-first. Merge such a change outside 02:00 to 02:45 local time (the copy of the
-network backups at 02:15 and the copy of the distro at 02:30) and when no
-build of the sites runs.
+new pod is up. Merge such a change outside 02:00 to 02:45 local time (the copy
+of the network backups at 02:15 and the copy of the distro at 02:30) and when
+no build of the sites runs.
 
 To check: `kubectl -n storage get pvc nfs-vault-main nfs-vault-finance
-nfs-vault-infra` shows each `Bound`, `kubectl -n storage get pod -l app.kubernetes.io/name=nfs-server`
-shows the new pod `Running` with no restart, and
-`kubectl -n flux-system get kustomization nfs-server sites sites-runner` shows
-each `Ready`. For the volumes and claims: `kubectl get pv nfs-vault-main-rw
-nfs-vault-main-ro nfs-vault-finance-rw nfs-vault-finance-ro nfs-vault-infra-rw
-nfs-vault-infra-ro` shows each `Bound` to its claim,
-`kubectl -n agents-main get pvc vault-rw vault-ro` (and the same in
-`agents-finance` and `agents-infra`) shows each `Bound`, and
-`kubectl -n flux-system get kustomization agents-main-vault-share
-agents-finance-vault-share agents-infra-vault-share` shows each `Ready`.
-
-### The vault server
-
-The vault server of a trust domain is the one writer of its share. It is
-the image `ghcr.io/it3e/tnwks-vault-mcp` (the reference file server of the
-MCP project, for the one directory `/vault`, over Streamable HTTP), in the
-namespace of its trust domain. The owner chose its form at the gate of
-Design Doc v3.42 (section 4.2.5 and section 11 of effort 0003).
-
-| Part | Value |
-| --- | --- |
-| Pod | A Deployment of one replica, `Recreate`, uid and gid 1000 (the uid that the export squashes each client to), the `restricted` level, a read-only root, no service account token, no Secret, no DNS and no egress |
-| Share | The claim `vault-rw` at `/vault`, a hard mount: a call waits while the NFS server is away |
-| Probes | A readiness probe of `/healthz`, and no liveness probe |
-| Memory | A request of 128Mi and a limit of 256Mi. The peak at 5 rounds of 20 calls at one time was 76.5 MiB with small notes and 184 MiB with notes of 1 MiB, with 12 processes |
-| In | The central MCP gateway on port 8080, and the kubelet for the probe of `/healthz` |
-| Route | `/finance-vault/mcp` on the central MCP gateway, with the key of the finance agent, and a time of 60 s for each call ([mcp-gateway.md](mcp-gateway.md)) |
-| Tools | Nine: `read_text_file`, `read_multiple_files`, `list_directory`, `directory_tree`, `search_files`, `get_file_info`, `write_file`, `edit_file`, `create_directory`. The server has no delete tool, and the gateway refuses each other tool |
-
-The server refuses a path outside `/vault`: `..`, an absolute path, and a
-symlink that leads out, for a read and for a write. Through the gateway, a
-body over 2 MiB gets a 413 and a bad JSON body a 400 from the gateway, and
-the gateway drops an `Origin` header. Straight, the server answers an
-`Origin` header with a 403 and any path but `/mcp` and `/healthz` with a
-404; only the gateway and the kubelet reach it.
-
-**With the NFS server away**, what a call gets depends on where it waits:
-
-- A path that the node does not have in its cache waits in a file call that
-  the server bounds: the call ends with the tool error `Filesystem call
-  timed out after 15000 ms`, its write does not land, and the server stays
-  ready.
-- A note that the node has in its cache (a note read or written a short
-  time before) waits in a file call that holds the whole process: the
-  health path stops too, and the pod is not ready. The gateway answers that
-  call with `504 request timeout` after 60 s, and each new call with an
-  error at once. When the NFS server is back, the process goes on by itself
-  with no restart, and the write lands, after the client got its error.
-
-So a client that gets an error for a write reads the note again before it
-tries again, and an edit with the old text fails on a note that changed.
-
-**The costs that the owner accepted at the gate**, in plain words:
-
-- **The stop with the NFS server away.** Each vault call and the health
-  path of the server wait until the NFS server is back, for a note in the
-  cache. An operator sees it as: the pod `vault-server` in `agents-finance`
-  is `Running` and not ready, with no restart; the alert
-  `AgentPlatformWorkloadNotReady` names `vault-server`; the gateway log has
-  `"route":"default/finance-vault"` lines with status 504 or 500; and the
-  NFS server in `storage` is not ready. Bring the NFS server back; do not
-  restart the vault server, which drops the write that waits.
-- **No liveness probe.** A process that stops for another reason (a fault
-  of the server itself) never restarts by itself. Only the readiness alert
-  tells, and a person deletes the pod.
-- **Two writers for a short time.** A delete or an eviction of the pod is
-  not a rollout: the ReplicaSet starts the new pod at once, while the old
-  one still runs (`Recreate` keeps them apart in a rollout only). For that
-  time two processes write the share: an edit on changed text fails, and a
-  write of a whole file wins over the one before it. With the NFS server
-  away, the new pod waits in `ContainerCreating`, and the old one stops
-  after its grace time and drops the write that waits.
-- **A leaked agent key also writes the vault.** The route takes the key of
-  the finance agent, the same key as the finance app route. Whoever has
-  that key can call the ten tools, writes included, from a pod that the
-  network policy of the gateway lets in. A key of its own for the route is
-  the stricter option, and only the owner makes it.
-- **60 s.** The gateway waits 60 s for the vault server and for the finance
-  app, not its default of 10 s. A hung call holds a turn of the finance
-  agent up to 60 s.
-
-### The seed of the finance share
-
-The first notes of the finance share come from the copy of the vault on
-the state volume of the finance agent (the folder `vault/` of the claim
-`agent-state`, which the restore Job of the cutover made). One Job copies
-them, one time, with the go of the owner (section 4.2.5 of the design). The
-copy on the state volume stays as it is. The steps are in the runbook
-([The seed of the finance share](agent-platform-runbook.md#the-seed-of-the-finance-share)).
-
-| Part | Value |
-| --- | --- |
-| Where | `kubernetes/apps/ai/agents/finance/vault-seed/`: the Flux Kustomization `agents-finance-vault-seed` (after the share and the agent), the Job `vault-seed`, and the ConfigMap of its script `seed.mjs` and of the config of the secret scan |
-| Pod | On the node of the agent pod, where the state volume is. uid and gid 1000, the `restricted` level, a read-only root in each container, no service account token, no Secret, no network (out of the DNS rule; only the default deny selects it) |
-| From | The folder `vault/` of the claim `agent-state`. Each container mounts the claim read only at its root (`/state`), with no `subPath`: on this cluster a `subPath` of a `local-path` volume is an empty directory that the kubelet makes (below). Each step reads only `/state/vault` (the scan path and `SOURCE`). The volume is `ReadWriteOnce`, and pods of one node can share it: the Job runs beside the running agent, as the backup mover does |
-| To | The claim `vault-rw` (the hard mount), which must be empty |
-| Scan | The init container `scan`: the secret scanner of CI, the upstream image of betterleaks (MIT license) at the version of `.pre-commit-config.yaml`, by digest, with the config of this repository (`.betterleaks.toml`), on the whole source. With `--redact`, no value is in its report or its log, and it validates nothing against a vendor |
-| Findings | The init container `report` gives each finding an id and logs one line for it (below). The id is the start of a SHA-256 of the rule, the line, the column and the whole file: it stays the same while the file does not change, and it says nothing of the file |
-| Copy | The container `copy` copies only when each finding has a decision of the owner, and only into an empty share |
-
-**A finding.** The line is `vault-seed finding id=<id> rule=<rule>
-line=<n> decision=<decision> file="<relative path>"`, with the decision
-`none`, `skip`, `take`, or `left-out-config` (or `-trash`, `-git`) for a
-file that never goes to the share. The form is the one the design sets for
-the scheduled scan of a share: the file name, never the content. The pod is
-gone about 20 seconds after it ends, so the lines are in Loki, for its 14
-days: `{namespace="agents-finance", app="vault-seed"} |= "finding"`. That is
-the cost for R1: the names of the notes with a finding are in Loki for 14
-days. The owner reads them; the decisions go to git as ids only, in the
-lists `SKIP` (the file stays out of the share) and `TAKE` (it goes as it
-is) of `job.yaml`. A file with one finding in `SKIP` stays out, whatever its
-other findings say.
-
-**The copy.** Plain files and folders only: a link and any other kind of
-file stay out, and are counted. The config folder of the notes app
-(`.obsidian`), the trash (`.trash`) and `.git` stay out at any depth. Files
-get mode 0600 and folders 0700, owned by uid 1000 (the export squashes each
-client to 1000, and the vault server and the agent read as 1000); each file
-keeps its time. The copy goes to `.seed-incoming-<time>/` in the share,
-is counted there, and then each top entry is renamed into place; a failure
-before the renames removes that folder. A run that finds such a folder of
-a stopped run removes it first.
-
-**What the pod can read.** With the claim at its root, each step can read
-the whole state volume: the workspace, the sessions and the config of the
-agent too, not only the vault. That is the form of the restore Job and of
-the backup mover. The steps read only `/state/vault`: the scan has that one
-path, the report hashes only the files the scan names under it (and fails
-on any other path), and the copy walks only that folder. The pod has no
-network, no service account token and no Secret, and its only output is
-its log lines and the files in the share, so nothing else of the volume
-can leave it.
-
-**One line at the end.** `vault-seed result=ok source-files=<n>
-source-notes=<n> files=<n> notes=<n> bytes=<n> left-out-config=<n>
-left-out-trash=<n> left-out-git=<n> left-out-findings=<n> taken-findings=<n>
-links=<n> other=<n>`, or `vault-seed result=failed reason=<kind>`: `findings
-undecided=<n>`, `share-not-empty`, `stale-decision count=<n>` (an id that is
-not a finding of this run), `decision-form`, `decision-twice count=<n>`,
-`source-missing` (no folder `vault/`), `source-empty` (no file in it),
-`nothing-to-copy` (each file stays out), `copy`, `verify` or `rename`.
-Counts only; no name. A seed of nothing is never `result=ok`. The
-count `source-notes` is the one to compare with `vault-notes` of the restore
-Job of the cutover.
-
-**One run only.** A Job can not run again, so each run has its own name
-(`vault-seed`, then `vault-seed-2`), as the restore Job does. The Job is in
-git for its run: a pull request lists `vault-seed/ks.yaml` in
-`kubernetes/apps/ai/agents/finance/kustomization.yaml`, and the next one
-takes it out of that list, so Flux deletes the Kustomization, the Job and
-its ConfigMap. The files stay in git, the form of the seeds of infra and of the share
-of the coordinator. A run
-on a share that has any file or folder (but a folder of a stopped run)
-copies nothing and fails with `share-not-empty`, so a second run never
-writes over a note.
-
-### The seed of the infra share
-
-The first notes of the infra share are the infra notes of the Obsidian
-vault of the owner: a copy, and the vault on his devices stays as it is.
-The Job is the seed Job of finance in `agents-infra`
-(`kubernetes/apps/ai/agents/infra/vault-seed/`, the Flux Kustomization
-`agents-infra-vault-seed`), with the same scan, finding lines, decisions,
-copy and result line as [the seed of the finance share](#the-seed-of-the-finance-share),
-in the namespace `agents-infra`. Its source is the folder `vault/` of the
-state volume of the infra agent (`/home/node/data/vault` in the agent pod),
-which the owner filled with the infra notes on 2026-12-02 (327 files, 100
-notes). It ran once on 2026-12-02 and is not listed now. The steps are in the runbook
-([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
-
-### The seed of the share of the coordinator
-
-The first notes of the share of the coordinator (the export `/vault-main`,
-which the route `coordinator-vault` serves) are the whole Obsidian vault of
-the owner (his choice of 2026-12-05): a copy, and the vault on his devices
-stays as it is. The cutover of the main agent moved its workspace only, so
-the share stayed empty, and the coordinator found no note. The main agent
-is legacy and runs no pod, so the seed runs from the household: the Job is
-the seed Job of finance in `agents-household`
-(`kubernetes/apps/ai/agents/household/vault-seed/`, the Flux Kustomization
-`agents-household-vault-seed`), with the same scan, finding lines,
-decisions, copy and result line as [the seed of the finance
-share](#the-seed-of-the-finance-share). It writes the claim `vault-rw` of
-the household, on the same export. Its source is the folder `vault/` of
-the state volume of the household agent (`/home/node/data/vault` in the
-agent pod), which the owner filled on 2026-12-05 (434 files, 177 notes).
-The scan found four findings in three notes before the run, and the owner
-took each one as it is (`TAKE`). Until the seed, the coordinator listed the
-six read tools of `coord_vault` only, so no note of an agent stopped the
-seed (`share-not-empty`). It ran once on 2026-12-06 with `result=ok`
-(434 files, 177 notes, four findings taken) and is not listed now; the
-coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). Since the switch of effort 0017 neither agent calls a vault tool ("The household shares"). The vault server behind the route is still the one of
-`agents-main`; it moves to the household with the removal of `agents-main`.
-The steps are in the runbook
-([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).
+nfs-vault-infra` shows each `Bound`, and `kubectl -n storage get pod -l
+app.kubernetes.io/name=nfs-server` shows the pod `Running` with no restart.
 
 ## The model path
 
@@ -734,6 +515,9 @@ turns two kinds of line into series:
   whole context was written to the cache again. A rebuild is the most
   expensive kind of call. The source `mode_zero` holds these series at 0;
   they are at most 48 more.
+- **The board AI Usage** shows the use by trust domain, tool, conversation and
+  run; the board AI shows the health. The id of a conversation is only in the
+  log lines, never a metric label, so those panels read Loki.
 - **One plan, so no domain on the plan series.** The newest `plan_limit`
   line of any trust domain sets the value of its window. The domain of the
   line stays in Loki.

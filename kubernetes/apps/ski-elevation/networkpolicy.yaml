@@ -1,0 +1,44 @@
+---
+# The parent of the apps applies this file: the Flux account of an app may not write a
+# Cilium policy (docs/operations/flux-lockdown.md).
+#
+# What the job may reach, and DNS for these names only. Nothing calls it.
+#   prd-tnm.s3.amazonaws.com              the elevation tile, from the store of the USGS
+#   planetarycomputer.microsoft.com       the search for the aerial photos of the USDA
+#   naipeuwest.blob.core.windows.net      these photos
+#   files.pythonhosted.org                the libraries for the trees, each with its SHA-256
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-elevation-try
+  namespace: ski-elevation
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-elevation-try
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: prd-tnm.s3.amazonaws.com
+              - matchName: planetarycomputer.microsoft.com
+              - matchName: naipeuwest.blob.core.windows.net
+              - matchName: files.pythonhosted.org
+    - toFQDNs:
+        - matchName: prd-tnm.s3.amazonaws.com
+        - matchName: planetarycomputer.microsoft.com
+        - matchName: naipeuwest.blob.core.windows.net
+        - matchName: files.pythonhosted.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

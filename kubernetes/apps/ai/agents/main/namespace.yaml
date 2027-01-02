@@ -35,8 +35,7 @@ spec:
 # supervisor pod (openshell.ai/managed-by) has its own egress policy.
 #
 # Nor for a pod with the label agents.home.arpa/dns: such a pod gets its own
-# DNS rule for the names it needs only, or none (the vault server,
-# vault-server/app/deployment.yaml). Cilium adds up the allows of every
+# DNS rule for the names it needs only, or none. Cilium adds up the allows of every
 # policy that selects a pod, the name patterns of DNS rules too, so a narrow
 # rule next to this one would change nothing: the pod has to be out of this
 # selector.

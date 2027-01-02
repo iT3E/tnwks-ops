@@ -1,0 +1,40 @@
+---
+# The dev site of the ski planner (docs/apps/ski-dev.md). Its code can be
+# work that nobody has reviewed, so it has a namespace of its own, with no way out.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ski-dev
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# No policy here allows egress, so a pod reaches nothing: no DNS, no router, no
+# database, no API server. Do not add an egress rule to this namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ski-dev
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# Room for one pod and the one that takes its place. The live site shares the
+# node, so a busy dev site must stay small.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ski-dev
+  namespace: ski-dev
+spec:
+  hard:
+    pods: "2"
+    requests.cpu: 100m
+    requests.memory: 256Mi
+    limits.cpu: "1"
+    limits.memory: 512Mi
+    persistentvolumeclaims: "0"
+    services.loadbalancers: "0"
+    services.nodeports: "0"

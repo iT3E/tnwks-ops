@@ -14,14 +14,16 @@ its own apply role in the environment state-admin (Design Doc 4.1.13).
   expires 90 days after a newer one, Block Public Access on all 4 settings,
   bucket owner enforced, SSE-S3, and prevent_destroy.
 - The bucket policy. It denies plain HTTP. It denies each principal but the
-  16 CI roles and the SSO admin role. Only the SSO admin role may delete the
+  17 CI roles and the SSO admin role. Only the SSO admin role may delete the
   bucket, its policy or an old version. The apply role of bootstrap/state
   may change only the policy, versions, encryption, lifecycle, public access
   block, ownership controls and tags (Q14 a); each other change of the
   bucket stays with the SSO admin role. The
   keys of each root are open only to the roles of that root and the SSO admin
   role.
-- 16 CI roles, 2 for each of the 8 roots. Each trusts the GitHub OIDC
+- 17 CI roles: 2 for each of the 8 roots that CI plans and applies, and a plan
+  role for prod/source-copies, which only the owner applies. Each trusts the
+  GitHub OIDC
   provider of the account with the audience, the repository ID and the
   subject, and each carries the permissions boundary.
 - A trail of the object reads and writes of the bucket (data events only),
@@ -53,8 +55,15 @@ C2, the roles: tnwks-tf-<root path with - for />-<plan|apply>.
 | prod/healthchecks | tnwks-tf-prod-healthchecks-plan | tnwks-tf-prod-healthchecks-apply | prod/healthchecks/terraform.tfstate |
 | prod/mikrotik | tnwks-tf-prod-mikrotik-plan | tnwks-tf-prod-mikrotik-apply | prod/mikrotik/terraform.tfstate |
 | prod/unifi | tnwks-tf-prod-unifi-plan | tnwks-tf-prod-unifi-apply | prod/unifi/terraform.tfstate |
+| prod/source-copies | tnwks-tf-prod-source-copies-plan | None: the owner applies it (`owner_applied`) | prod/source-copies/terraform.tfstate |
 | bootstrap/aws-identity | tnwks-tf-bootstrap-aws-identity-plan | tnwks-tf-bootstrap-aws-identity-apply | bootstrap/aws-identity/terraform.tfstate |
 | bootstrap/state | tnwks-tf-bootstrap-state-plan | tnwks-tf-bootstrap-state-apply | bootstrap/state/terraform.tfstate |
+
+A root with `owner_applied = true` in main.tf gets a plan role and no apply
+role. No CI role can write its key, so no CI job can apply it: the owner applies
+it from his desktop with the SSO admin login. Its entry in
+.github/ci/domains.toml has the same field, and a test keeps the two the same.
+Each other root has both roles.
 
 The subjects in each trust, for the repository iT3E/tnwks-ops:
 
@@ -70,7 +79,7 @@ Rights:
 
 | Role | In the bucket | Outside the bucket |
 | --- | --- | --- |
-| Plan | List the prefix of the root. Read its key. Write and delete its lock file | prod/aws: assume tnwks-org-init-role in an account of the organization, and read the objects of the management account that prod/aws manages. aws-identity: read the organization, Identity Center, KMS and IAM. bootstrap/state: read the 2 buckets, the CI roles, the boundary and the trail, and simulate the CI roles. Other roots: none |
+| Plan | List the prefix of the root. Read its key. Write and delete its lock file | prod/aws: assume tnwks-org-init-role in an account of the organization, and read the objects of the management account that prod/aws manages. prod/source-copies: assume tnwks-org-init-role. aws-identity: read the organization, Identity Center, KMS and IAM. bootstrap/state: read the 2 buckets, the CI roles, the boundary and the trail, and simulate the CI roles. Other roots: none |
 | Apply | As the plan role, and write its key | prod/aws: as the plan role, and change those objects. aws-identity: change Identity Center, the SOPS key, the SOPS role and policies, and the prod account, and make and delete the seal role. bootstrap/state: change the settings of the 2 buckets (no delete), the CI roles, the boundary (no delete) and the trail. Other roots: none |
 
 The 2 apply roles of the bootstrap roots also hold the denies of the boundary
@@ -145,7 +154,7 @@ local state files out of git.
 
 Checks after step 0:
 
-- The boundary exists, and each of the 16 roles carries it.
+- The boundary exists, and each CI role carries it.
 - The bucket has versions on, the rule expire-old-versions, Block Public
   Access on all 4 settings, and the policy of this root.
 - The key bootstrap/state/terraform.tfstate exists, and the local state file
@@ -175,7 +184,7 @@ The state is in its key before the policy goes on:
   management account deletes the bucket policy (the root user can always do
   that), and the SSO admin login applies this root again. Break glass.
 - The bucket is lost: apply this root again on local state with the SSO admin
-  login, with import blocks for the boundary, the 16 roles and the trail,
+  login, with import blocks for the boundary, the 17 roles and the trail,
   which still exist (section 6 of the Design Doc). Break glass.
 - Revert the code: this root can apply a removal of each object but the
   bucket, the bucket policy and the boundary, whose deletes stay with the SSO

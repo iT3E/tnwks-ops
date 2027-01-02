@@ -1,0 +1,43 @@
+---
+# One try for the ski planner with a public elevation tile (docs/apps/ski-elevation.md).
+# It has no prune label, so the pull request that removes this file deletes the
+# namespace with all that is in it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ski-elevation
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Nothing goes in or out. networkpolicy.yaml has the one exception.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ski-elevation
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# Room for one pod of the one job, and no Secret, page or volume. The live site shares
+# the node.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ski-elevation
+  namespace: ski-elevation
+spec:
+  hard:
+    pods: "1"
+    requests.cpu: 100m
+    requests.memory: 256Mi
+    limits.cpu: "1"
+    limits.memory: 2Gi
+    count/cronjobs.batch: "1"
+    count/deployments.apps: "0"
+    count/statefulsets.apps: "0"
+    count/ingresses.networking.k8s.io: "0"
+    persistentvolumeclaims: "0"
+    secrets: "0"
+    services: "0"

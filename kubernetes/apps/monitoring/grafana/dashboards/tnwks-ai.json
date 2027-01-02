@@ -394,7 +394,7 @@
               }
             }
           },
-          "description": "The worst state of the snapshot policies of the state volumes and the vault shares.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "The worst state of the snapshot policies of the state volumes and the shares.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-4": {
@@ -520,6 +520,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -695,7 +704,7 @@
                       "group": "prometheus",
                       "version": "v0",
                       "spec": {
-                        "expr": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
+                        "expr": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentToolCallsFailing|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|ModelPlanPaceHigh|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
                         "format": "table",
                         "instant": true,
                         "legendFormat": "{{cluster}} {{alertname}} {{severity}}",
@@ -795,6 +804,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -1013,6 +1031,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -1226,6 +1253,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -1619,6 +1655,13 @@
               "fieldConfig": {
                 "defaults": {
                   "unit": "short",
+                  "links": [
+                    {
+                      "title": "Open AI Usage",
+                      "url": "/d/tnwks-ai-usage/view?from=${__from}&to=${__to}&${cluster:queryparam}&var-datasource=${datasource:percentencode}",
+                      "oneClick": true
+                    }
+                  ],
                   "noValue": "Unknown — missing evidence",
                   "custom": {
                     "lineWidth": 1,
@@ -1630,7 +1673,7 @@
               }
             }
           },
-          "description": "The input and output tokens of the 24 hours before each point, by key and the name it asked for. The plan is one budget that only the owner sees, so no panel shows a share of the limit or money.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "The input and output tokens of the 24 hours before each point, by key and the name it asked for. The plan is one budget that only the owner sees, so no panel shows a share of the limit or money. It counts context read again from the cache like new input; the board AI Usage splits them.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-12": {
@@ -1756,6 +1799,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -1969,6 +2021,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -2182,6 +2243,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -2553,6 +2623,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -2766,6 +2845,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3058,6 +3146,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3271,6 +3368,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3484,6 +3590,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3697,6 +3812,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3910,6 +4034,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -3997,7 +4130,7 @@
               }
             }
           },
-          "description": "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/finance-vault).\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/main-cluster).\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-25": {
@@ -4202,6 +4335,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -4476,6 +4618,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -4689,6 +4840,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -4963,6 +5123,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -5176,6 +5345,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -5450,6 +5628,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -5663,6 +5850,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -5757,164 +5953,6 @@
         "kind": "Panel",
         "spec": {
           "id": 34,
-          "title": "Five hour window used",
-          "links": [
-            {
-              "title": "Runbook",
-              "url": "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md",
-              "targetBlank": true
-            }
-          ],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "spec": {
-                        "expr": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"five_hour\"})",
-                        "instant": true,
-                        "legendFormat": "{{k8s_cluster}} {{app}} {{instance}}",
-                        "range": false
-                      },
-                      "datasource": {
-                        "name": "${datasource}"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "graphMode": "area",
-                "colorMode": "value",
-                "justifyMode": "auto",
-                "textMode": "auto",
-                "wideLayout": true,
-                "showPercentChange": false,
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "percentChangeColorMode": "standard",
-                "orientation": "auto"
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "percentunit",
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
-                  },
-                  "noValue": "Unknown: no reading. No model call through the bridge in the last 8 days, the window reset after the last call, or the vendor did not give the value"
-                },
-                "overrides": []
-              }
-            }
-          },
-          "description": "How much of the five hour window of the Claude plan is used, from the newest reading of the model bridge. At 100% the calls of each trust domain stop until the window resets. The bridge reads the plan on each answer, and logs a reading when the use moves by a whole percent, so the share can be up to one percent low.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
-        }
-      },
-      "panel-34": {
-        "kind": "Panel",
-        "spec": {
-          "id": 35,
-          "title": "Five hour window resets in",
-          "links": [
-            {
-              "title": "Runbook",
-              "url": "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md",
-              "targetBlank": true
-            }
-          ],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "spec": {
-                        "expr": "max(homelab:ai_plan_reset_timestamp_seconds{k8s_cluster=~\"$cluster\",window=\"five_hour\"}) - time()",
-                        "instant": true,
-                        "legendFormat": "{{k8s_cluster}} {{app}} {{instance}}",
-                        "range": false
-                      },
-                      "datasource": {
-                        "name": "${datasource}"
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "graphMode": "area",
-                "colorMode": "value",
-                "justifyMode": "auto",
-                "textMode": "auto",
-                "wideLayout": true,
-                "showPercentChange": false,
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "percentChangeColorMode": "standard",
-                "orientation": "auto"
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "s",
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "text"
-                  },
-                  "noValue": "Unknown: no reading. No model call through the bridge in the last 8 days, the window reset after the last call, or the vendor did not give the value"
-                },
-                "overrides": []
-              }
-            }
-          },
-          "description": "The time until the five hour window starts again at 0%. The window starts with the first call after the last reset.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
-        }
-      },
-      "panel-35": {
-        "kind": "Panel",
-        "spec": {
-          "id": 36,
           "title": "Week used",
           "links": [
             {
@@ -5990,10 +6028,10 @@
           "description": "How much of the weekly window of the Claude plan is used, from the newest reading of the model bridge. At 100% the calls of each trust domain stop until the week resets.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-36": {
+      "panel-34": {
         "kind": "Panel",
         "spec": {
-          "id": 37,
+          "id": 35,
           "title": "Week resets in",
           "links": [
             {
@@ -6069,10 +6107,10 @@
           "description": "The time until the weekly window starts again at 0%.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-37": {
+      "panel-35": {
         "kind": "Panel",
         "spec": {
-          "id": 38,
+          "id": 36,
           "title": "State of each plan window",
           "links": [
             {
@@ -6192,6 +6230,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -6325,13 +6372,13 @@
               }
             }
           },
-          "description": "One row for each window of the plan that the bridge read: Allowed, Near the limit (the warning of the vendor, which also sends the alert ModelPlanNearLimit to the chat), or At the limit (calls stop). Not given: the vendor sent the use of the window but no status, as it does for a window that does not limit now. A row goes when its window resets. five_hour is the five hour window, seven_day the week; seven_day_opus and seven_day_sonnet are week windows of one model family, and the overage rows are extra use, not a limit.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "One row for each window of the plan that the bridge read: Allowed, Near the limit (the warning of the vendor, which also sends the alert ModelPlanNearLimit to the chat), or At the limit (calls stop). Not given: the vendor sent the use of the window but no status, as it does for a window that does not limit now. A row goes when its window resets, or when the vendor sends no value: it sent none for the five hour window since 2026-12-19. five_hour is the five hour window, seven_day the week; seven_day_opus and seven_day_sonnet are week windows of one model family, and the overage rows are extra use, not a limit.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-38": {
+      "panel-36": {
         "kind": "Panel",
         "spec": {
-          "id": 39,
+          "id": 37,
           "title": "Plan use over time",
           "links": [
             {
@@ -6408,10 +6455,10 @@
           "description": "The share used of each window of the plan, from the newest reading at each time. A line drops to nothing when its window resets, and comes back with the next call.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-39": {
+      "panel-37": {
         "kind": "Panel",
         "spec": {
-          "id": 40,
+          "id": 38,
           "title": "Age of the last reading",
           "links": [
             {
@@ -6531,6 +6578,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -6621,10 +6677,10 @@
           "description": "The time since the bridge last logged a reading of each window. The bridge logs one when the use, the status or the reset time moves, and at most every 30 minutes while calls go on, so an old reading with no calls since is still true.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-40": {
+      "panel-38": {
         "kind": "Panel",
         "spec": {
-          "id": 41,
+          "id": 39,
           "title": "Model tokens by trust domain",
           "links": [
             {
@@ -6700,10 +6756,10 @@
           "description": "The tokens of the calls through the bridge, by trust domain and kind: input, output, cache_read (input read again from the cache, the cheapest kind) and cache_write. All trust domains use the same plan, so this says which domain uses it.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-41": {
+      "panel-39": {
         "kind": "Panel",
         "spec": {
-          "id": 42,
+          "id": 40,
           "title": "Model tokens in the range",
           "links": [
             {
@@ -6823,6 +6879,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -6913,10 +6978,10 @@
           "description": "The tokens of the calls through the bridge in the selected range, by trust domain and kind. A restart of the log agent starts the count again; the increase still counts across it.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-42": {
+      "panel-40": {
         "kind": "Panel",
         "spec": {
-          "id": 43,
+          "id": 41,
           "title": "Plan limit reached",
           "links": [
             {
@@ -7036,6 +7101,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -7126,10 +7200,10 @@
           "description": "The newest time in the range that the model bridge logged a call of a trust domain stopped by the limit of the Claude plan. The calls of that domain fail until the limit resets.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-43": {
+      "panel-41": {
         "kind": "Panel",
         "spec": {
-          "id": 44,
+          "id": 42,
           "title": "Instruction file changes",
           "links": [
             {
@@ -7249,6 +7323,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -7339,10 +7422,10 @@
           "description": "The newest time in the range that the daily check of an agent pod found an instruction file new, changed or gone. The name of the file stays in Loki.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
-      "panel-44": {
+      "panel-42": {
         "kind": "Panel",
         "spec": {
-          "id": 45,
+          "id": 43,
           "title": "Mover denials",
           "links": [
             {
@@ -7462,6 +7545,15 @@
                         "site": "Site of the system",
                         "domain": "Domain",
                         "source": "Source",
+                        "mode": "Mode",
+                        "conversation": "Conversation",
+                        "agent": "Agent",
+                        "run": "Run",
+                        "job_name": "Job",
+                        "openclaw_agent": "Agent",
+                        "openclaw_tool": "Tool",
+                        "openclaw_tool_failure": "Reason",
+                        "openclaw_exec_target": "Where",
                         "trust_domain": "Trust domain",
                         "part": "Part",
                         "check": "Check",
@@ -8199,24 +8291,6 @@
                                     "name": "panel-34"
                                   }
                                 }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-35"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-36"
-                                  }
-                                }
                               }
                             ],
                             "maxColumnCount": 6,
@@ -8241,7 +8315,7 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-37"
+                                    "name": "panel-35"
                                   }
                                 }
                               }
@@ -8268,7 +8342,7 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-38"
+                                    "name": "panel-36"
                                   }
                                 }
                               },
@@ -8277,7 +8351,7 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-40"
+                                    "name": "panel-38"
                                   }
                                 }
                               }
@@ -8304,7 +8378,25 @@
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
+                                    "name": "panel-37"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
                                     "name": "panel-39"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-40"
                                   }
                                 }
                               },
@@ -8323,24 +8415,6 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-42"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-43"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-44"
                                   }
                                 }
                               }

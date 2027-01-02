@@ -1,9 +1,9 @@
 """The main agent was removed on 2026-12-09 (PR 3023).
 
 Of kubernetes/apps/ai/agents/main only the parts that serve the household
-stay: the share /vault-main of the coordinator with its vault server (the
-target of the route coordinator-vault) and its nightly backup, and the
-fetch proxy of the shared browser (playwright-mcp). This file holds that
+stay: the fetch proxy of the shared browser (playwright-mcp). Its vault
+share, vault server and backup went with the vault servers (effort 0017,
+WS10). This file holds that
 no other part of main comes back, and that no file of the cluster or of
 bin/ loads a removed part.
 """
@@ -17,20 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 MAIN = ROOT / "kubernetes/apps/ai/agents/main"
 KEPT = {
     "namespace.yaml",
-    "backup-mover.yaml",
     "kustomization.yaml",
     "fetch-proxy",
-    "vault-share",
-    "vault-server",
-    "vault-backup",
 }
 RESOURCES = [
     "./namespace.yaml",
-    "./backup-mover.yaml",
     "./fetch-proxy/ks.yaml",
-    "./vault-share/ks.yaml",
-    "./vault-server/ks.yaml",
-    "./vault-backup/ks.yaml",
 ]
 REMOVED = re.compile(
     r"agents/main/(agent|checks|cluster-mcp|flux-mcp|github-mcp|github-token|host-mcp|read-access|sandbox-gateway"

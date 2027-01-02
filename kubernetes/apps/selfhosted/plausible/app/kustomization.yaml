@@ -6,6 +6,8 @@ resources:
   - secrets.sops.yaml
   - helmrelease.yaml
   - ingress.yaml
+  - ./routes/plausible
+  - ./routes/plausible-tracking
 commonLabels:
   app.kubernetes.io/name: plausible
   app.kubernetes.io/instance: plausible

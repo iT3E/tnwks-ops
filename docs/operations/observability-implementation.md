@@ -619,7 +619,10 @@ still proves the path). `homelab:ingress_state` is per site and name, with the D
 match, HTTP status and certificate expiry beside it. Each site's internal
 ingress adds an `X-Homelab-Site` header naming itself, read into
 `homelab_ingress_served_by_info`. The inventory probes Wazuh only on
-`homelab-wsl-02`, where its ingress runs.
+`homelab-wsl-02`, where its ingress runs. Alertmanager, Prometheus and Pyrra
+have records with the address of the Windows host of `homelab-wsl`. Only
+`homelab-wsl-02` probes them, from the LAN, and the ingress of `homelab-wsl`
+answers.
 
 `ObservabilityIngressNameFailing` fires for a name that fails each probe for 15
 minutes. `ObservabilityIngressNameFlapping` fires for one that passes and fails

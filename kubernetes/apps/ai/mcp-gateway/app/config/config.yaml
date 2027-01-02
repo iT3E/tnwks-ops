@@ -5,9 +5,7 @@
 # its name, so a change rolls the pod.
 #
 # One route for each trust domain that has a client, at /<domain>/mcp, with
-# its own clients, its own tool rule and its own MCP servers; and one route
-# for the vault of each trust domain with a vault, at /<domain>-vault/mcp,
-# with the keys of the agents of that domain (finance-vault, main-vault). Deny by
+# its own clients, its own tool rule and its own MCP servers. Deny by
 # default: a request with no key or a key that is not here gets a 401, and a
 # client sees and calls only the tools that a rule names for it.
 #
@@ -208,166 +206,9 @@ routes:
                 http:
                   requestTimeout: 60s
 
-  # The vault of the finance trust domain (agents-finance/vault-server,
-  # docs/apps/agent-platform.md, "The vault shares"): a route of its own, so
-  # the tool names of the finance app do not change. Its client is the
-  # finance agent, with the key of the route finance (the same client and
-  # hash: a key of the finance agent, not a new key), and the gateway probe
-  # of finance, with its key. The metadata of the agent key has a
-  # second field, so the values check of the agent pod, which finds the hash
-  # of the finance agent by the metadata line of the route finance, finds
-  # one hash only (agents/finance/agent/app/deployment.yaml). No comment of
-  # this file may hold that line either.
-  - name: finance-vault
-    gateways: mcp
-    matches:
-      - path:
-          pathPrefix: /finance-vault/
-    policies:
-      apiKey:
-        mode: strict
-        location:
-          header:
-            name: Authorization
-            prefix: "Bearer "
-        keys:
-          - keyHash: "sha256:2999b940b101d4e6e12bf6892ed64e893e084afc69022e6cf2307c94e70aa842"
-            metadata: {client: finance, route: finance-vault}
-          # The key of the finance agent of the household, from step 9 of
-          # the move of finance (as on the route finance).
-          - keyHash: "sha256:6e2b6ca95355481d714c117dd3c75757518bc07439b9cc66c08a13239449cdca"
-            metadata: {client: household-finance, route: finance-vault}
-          # The gateway probe of finance (its key of the route finance): it
-          # lists the tools and reads the facts of the root of the share.
-          - keyHash: "sha256:f90e324c19915593f3c590ff7f13b0228b3a6f4a2f7c5f96ddfb8c95b3aea3ae"
-            metadata: {client: finance-probe, route: finance-vault}
-      # A write on the hard mount waits while the NFS server is away: the
-      # gateway answers with its timeout error, and the write can still land
-      # later. The caller reads the note again before it tries again.
-      timeout:
-        requestTimeout: 60s
-      transformations:
-        request:
-          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The nine tools of the design (Design Doc, section 4.2.5): six reads
-      # and three writes, and read_media_file (since 2026-12-06), the read of
-      # an image in the vault, such as a screenshot, as an MCP image block.
-      # Not listed, so refused: the deprecated read_file,
-      # list_directory_with_sizes, list_allowed_directories, append_file,
-      # move_file and copy_file. The server has no delete tool.
-      mcpAuthorization:
-        rules:
-          - allow: |
-              mcp.tool.name in [
-                "create_directory",
-                "directory_tree",
-                "edit_file",
-                "get_file_info",
-                "list_directory",
-                "read_media_file",
-                "read_multiple_files",
-                "read_text_file",
-                "search_files",
-                "write_file"
-              ] && (
-                apiKey.client == "finance" ||
-                apiKey.client == "household-finance" ||
-                (apiKey.client == "finance-probe" &&
-                  (mcp.methodName == "tools/list" || mcp.tool.name == "get_file_info"))
-              )
-    backends:
-      - mcp:
-          statefulMode: stateless
-          prefixMode: conditional
-          failureMode: failClosed
-          targets:
-            # The vault server takes no credential: no backendAuth, and the
-            # rule above drops the key of the client.
-            - name: vault
-              mcp:
-                host: http://vault-server.agents-finance.svc.cluster.local:8080/mcp
-              # The gateway waits 10 s for an MCP target unless the target
-              # says more (agentgateway 1.7.0). The 60 s of the route, so a
-              # short stop of the NFS server ends in the true answer, not an
-              # error for a write that lands later.
-              policies:
-                http:
-                  requestTimeout: 60s
-
-  # The vault of the main trust domain (agents-main/vault-server), in the
-  # form of the route finance-vault: a route of its own, with the key of the
-  # main agent and no key of another trust domain (R6). The main agent has
-  # no other route, so this is its one key at the gateway. Its hash is a
-  # placeholder until the values step (docs/apps/mcp-gateway.md, "The
-  # keys"); the second field of the metadata names the route, as on
-  # finance-vault.
-  - name: main-vault
-    gateways: mcp
-    matches:
-      - path:
-          pathPrefix: /main-vault/
-    policies:
-      apiKey:
-        mode: strict
-        location:
-          header:
-            name: Authorization
-            prefix: "Bearer "
-        keys:
-          - keyHash: "sha256:029318ab625d6972ab74a74f98eb8c0595fe0c15d3b082629a828a83c16b96b9"
-            metadata: {client: main, route: main-vault}
-          # The gateway probe of main (agents-main/checks): it lists the
-          # tools and reads the facts of the root of the share. A key of its
-          # own (PROBE_KEY of agents/main/checks/app).
-          - keyHash: "sha256:d6d0510b450b0fdd8d331a267d9b0a1f00709bc4a3661e2c7b4a82bd015a7456"
-            metadata: {client: main-probe, route: main-vault}
-      # As on finance-vault: a write on the hard mount waits while the NFS
-      # server is away, and the caller reads the note again before a retry.
-      timeout:
-        requestTimeout: 60s
-      transformations:
-        request:
-          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The list of finance-vault: the nine tools of the design (Design Doc
-      # of effort 0003, section 4.2.5) and read_media_file.
-      mcpAuthorization:
-        rules:
-          - allow: |
-              mcp.tool.name in [
-                "create_directory",
-                "directory_tree",
-                "edit_file",
-                "get_file_info",
-                "list_directory",
-                "read_media_file",
-                "read_multiple_files",
-                "read_text_file",
-                "search_files",
-                "write_file"
-              ] && (
-                apiKey.client == "main" ||
-                (apiKey.client == "main-probe" &&
-                  (mcp.methodName == "tools/list" || mcp.tool.name == "get_file_info"))
-              )
-    backends:
-      - mcp:
-          statefulMode: stateless
-          prefixMode: conditional
-          failureMode: failClosed
-          targets:
-            # The vault server takes no credential: no backendAuth, and the
-            # rule above drops the key of the client.
-            - name: vault
-              mcp:
-                host: http://vault-server.agents-main.svc.cluster.local:8080/mcp
-              # The 60 s of the route, as on finance-vault.
-              policies:
-                http:
-                  requestTimeout: 60s
-
   # The cluster server of main (agents-main/cluster-mcp, Design Doc, section
   # 4.2.6): a read server of M7b, with a route of its own and the key of the
-  # main agent (the hash of the route main-vault, with the second field of
+  # main agent (one hash on each route of main, with the second field of
   # the metadata that names this route). The server holds the token of its
   # own service account: the gateway sets no credential on this target, and
   # the header rule drops the key of the client.
@@ -791,82 +632,11 @@ routes:
   # section 4.1.1): the coordinator, finance and health in one gateway pod,
   # each with its own key and client (coordinator, household-finance,
   # health). From step 9 of the move of finance (WS7), the finance agent of
-  # the household has its key on the routes finance and finance-vault above,
+  # the household has its key on the route finance above,
   # and on household-browser; the stub route of the build tests went at
   # step 13. The values are in the Secret of the household agent (SOPS),
   # never here.
   #
-  # The vault of the coordinator: the share /vault-main, in the form of the
-  # route main-vault: the key of the coordinator, and the probe key of the
-  # household. No key of another agent or trust domain. Until agents-main
-  # goes (WS8, step 8.7) the target is the vault server of main, the one
-  # writer of /vault-main: a second server on the claims of
-  # agents-household/vault-share would be a second writer. At step 8.7 the
-  # target moves to agents-household/vault-server.
-  - name: coordinator-vault
-    gateways: mcp
-    matches:
-      - path:
-          pathPrefix: /coordinator-vault/
-    policies:
-      apiKey:
-        mode: strict
-        location:
-          header:
-            name: Authorization
-            prefix: "Bearer "
-        keys:
-          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
-            metadata: {client: coordinator, route: coordinator-vault}
-          # The gateway probe of the household (agents-household/checks):
-          # it lists the tools and reads the facts of the root of the share.
-          # A key of its own (PROBE_KEY of agents/household/checks/app).
-          - keyHash: "sha256:764c27f71642396e45a7be1b49cdc12dc013fb284e4fe42afd6ffb9e8bae2989"
-            metadata: {client: household-probe, route: coordinator-vault}
-      # As on finance-vault: a write on the hard mount waits while the NFS
-      # server is away, and the caller reads the note again before a retry.
-      timeout:
-        requestTimeout: 60s
-      transformations:
-        request:
-          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The list of finance-vault: the nine tools of the design (Design Doc
-      # of effort 0003, section 4.2.5) and read_media_file.
-      mcpAuthorization:
-        rules:
-          - allow: |
-              mcp.tool.name in [
-                "create_directory",
-                "directory_tree",
-                "edit_file",
-                "get_file_info",
-                "list_directory",
-                "read_media_file",
-                "read_multiple_files",
-                "read_text_file",
-                "search_files",
-                "write_file"
-              ] && (
-                apiKey.client == "coordinator" ||
-                (apiKey.client == "household-probe" &&
-                  (mcp.methodName == "tools/list" || mcp.tool.name == "get_file_info"))
-              )
-    backends:
-      - mcp:
-          statefulMode: stateless
-          prefixMode: conditional
-          failureMode: failClosed
-          targets:
-            # The vault server takes no credential: no backendAuth, and the
-            # rule above drops the key of the client.
-            - name: vault
-              mcp:
-                host: http://vault-server.agents-main.svc.cluster.local:8080/mcp
-              # The 60 s of the route, as on finance-vault.
-              policies:
-                http:
-                  requestTimeout: 60s
-
   # The browser of finance and health (docs/apps/playwright-mcp.md): one key
   # for each agent, so the access log names the agent of each page, and the
   # probe key of the household for a list only. Each MCP session gets a
@@ -893,8 +663,8 @@ routes:
           - keyHash: "sha256:ede81d80a374e99eb34de550a466c9262e20590af7376f2d1023152350ab83d8"
             metadata: {client: health, route: household-browser}
           # The gateway probe of the household (agents-household/checks): it
-          # opens a session and lists the tools, and calls none. The key of
-          # coordinator-vault (PROBE_KEY of agents/household/checks/app).
+          # opens a session and lists the tools, and calls none. A key
+          # of its own (PROBE_KEY of agents/household/checks/app).
           - keyHash: "sha256:764c27f71642396e45a7be1b49cdc12dc013fb284e4fe42afd6ffb9e8bae2989"
             metadata: {client: household-probe, route: household-browser}
       # A page can take long to load: 30 s, as for the read servers.
@@ -2533,74 +2303,8 @@ routes:
               policies:
                 http:
                   requestTimeout: 30s
-  # The vault of the infra trust domain (agents-infra/vault-server), in the
-  # form of the route main-vault: the key of the infra agent (client infra,
-  # the hash of the read routes of infra) and the probe key of infra, which
-  # may list the tools and call none, as on each read route of infra. No key
-  # of another agent or trust domain (R6).
-  - name: infra-vault
-    gateways: mcp
-    matches:
-      - path:
-          pathPrefix: /infra-vault/
-    policies:
-      apiKey:
-        mode: strict
-        location:
-          header:
-            name: Authorization
-            prefix: "Bearer "
-        keys:
-          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
-            metadata: {client: infra, route: infra-vault}
-          # The gateway probe of infra (agents-infra/checks). A key of its
-          # own (PROBE_KEY of agents/infra/checks/app).
-          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
-            metadata: {client: infra-probe, route: infra-vault}
-      # As on finance-vault: a write on the hard mount waits while the NFS
-      # server is away, and the caller reads the note again before a retry.
-      timeout:
-        requestTimeout: 60s
-      transformations:
-        request:
-          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The list of finance-vault: the nine tools of the design (Design Doc
-      # of effort 0003, section 4.2.5) and read_media_file.
-      mcpAuthorization:
-        rules:
-          - allow: |
-              mcp.tool.name in [
-                "create_directory",
-                "directory_tree",
-                "edit_file",
-                "get_file_info",
-                "list_directory",
-                "read_media_file",
-                "read_multiple_files",
-                "read_text_file",
-                "search_files",
-                "write_file"
-              ] && (
-                apiKey.client == "infra" ||
-                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
-              )
-    backends:
-      - mcp:
-          statefulMode: stateless
-          prefixMode: conditional
-          failureMode: failClosed
-          targets:
-            # The vault server takes no credential: no backendAuth, and the
-            # rule above drops the key of the client.
-            - name: vault
-              mcp:
-                host: http://vault-server.agents-infra.svc.cluster.local:8080/mcp
-              # The 60 s of the route, as on finance-vault.
-              policies:
-                http:
-                  requestTimeout: 60s
   # The diagram server of infra (agents-infra/diagram-server,
-  # docs/apps/diagram-server.md), in the form of the route infra-vault: the
+  # docs/apps/diagram-server.md), in the form of a read route of infra: the
   # key of the infra agent (client infra, the hash of the read routes of
   # infra) and the probe key of infra, which may list the tools and call
   # none. New in infra: main has no diagram server, so no route of main to

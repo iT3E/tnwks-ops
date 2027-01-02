@@ -96,7 +96,7 @@ def test_the_route_takes_the_key_of_infra_and_its_probe_and_names_the_two_tools(
     assert re.findall(r'"([^"]+)"', rule["allow"].split("]")[0]) == TOOLS
     assert route["policies"]["timeout"] == {"requestTimeout": "180s"}
     # The key of the client stays at the gateway.
-    assert route["policies"]["transformations"] == routes["infra-vault"]["policies"]["transformations"]
+    assert route["policies"]["transformations"] == routes["infra-github-read"]["policies"]["transformations"]
     (backend,) = route["backends"]
     assert backend["mcp"]["failureMode"] == "failClosed"
     (target,) = backend["mcp"]["targets"]

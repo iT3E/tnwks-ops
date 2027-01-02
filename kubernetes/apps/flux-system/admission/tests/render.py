@@ -14,6 +14,8 @@ the Python of the repository (observability), writes:
   Kustomization that applies it and the user that it applies as, with the
   account that the patches of its parent give it (lockdown.py), after the
   substitution of the settings of the site;
+- edge_test_9.json: the role and the admission rule of the failover test of
+  the edge (networking/envoy-gateway/test-9);
 - owned.json: each other object of a child outside the class that names
   its own account (step 2c), with that account as the user: the objects of
   its build, and each Secret of its SOPS files by its name, namespace and
@@ -64,19 +66,25 @@ OPERATOR_KINDS = (
 )
 
 
-# The kinds of the Prometheus operator in the builds of the children
-# outside the class (owned.json).
+# The kinds with a CRD in the builds of the children outside the class
+# (owned.json).
 OWNED_KINDS = (
+    ("gateway.envoyproxy.io", "v1alpha1", "BackendTrafficPolicy", "backendtrafficpolicies"),
+    ("gateway.envoyproxy.io", "v1alpha1", "EnvoyExtensionPolicy", "envoyextensionpolicies"),
+    ("gateway.envoyproxy.io", "v1alpha1", "HTTPRouteFilter", "httproutefilters"),
     ("monitoring.coreos.com", "v1", "PrometheusRule", "prometheusrules"),
     ("monitoring.coreos.com", "v1", "ServiceMonitor", "servicemonitors"),
+    ("gateway.networking.k8s.io", "v1", "HTTPRoute", "httproutes"),
+    ("gateway.envoyproxy.io", "v1alpha1", "SecurityPolicy", "securitypolicies"),
 )
 KUSTOMIZE = "system:serviceaccount:flux-system:kustomize-controller"
 
 
 def sops_secrets(child: classlist.Child) -> list[dict]:
     """The Secrets of the SOPS files of a child, as the policy sees them:
-    the name, the namespace and the type, which SOPS leaves in the clear,
-    and a placeholder for the data. No value is read or kept."""
+    the name, the namespace, the type and the names of the keys, which SOPS
+    leaves in the clear, and a placeholder for each value: the API server
+    asks some types for their keys. No value is read or kept."""
     out = []
     namespaces = accounts.encrypted_namespaces(ROOT / child.path)
     for path in sorted(lockdown.encrypted_of(child)):
@@ -85,16 +93,21 @@ def sops_secrets(child: classlist.Child) -> list[dict]:
                 continue
             meta = d.get("metadata") or {}
             namespace = next(iter(namespaces)) if len(namespaces) == 1 else meta.get("namespace")
+            keys = sorted({*(d.get("data") or {}), *(d.get("stringData") or {})}) or ["placeholder"]
             out.append({"apiVersion": "v1", "kind": "Secret",
                         "metadata": {"name": meta["name"], "namespace": namespace},
-                        "type": d.get("type", "Opaque"), "stringData": {"placeholder": "a placeholder of the test"}})
+                        "type": d.get("type", "Opaque"),
+                        "stringData": {k: "a placeholder of the test" for k in keys}})
     return out
 
 
 def operator_crd(group: str, version: str, kind: str, plural: str) -> dict:
     return {
         "apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
-        "metadata": {"name": f"{plural}.{group}"},
+        # The API server refuses a CRD of a group under k8s.io without this
+        # annotation (the Gateway API).
+        "metadata": {"name": f"{plural}.{group}",
+                     "annotations": {"api-approved.kubernetes.io": "unapproved, a stand-in of the test"}},
         "spec": {"group": group, "scope": "Namespaced",
                  "names": {"kind": kind, "plural": plural, "singular": kind.lower(), "listKind": kind + "List"},
                  "versions": [{"name": version, "served": True, "storage": True, "schema": {"openAPIV3Schema": {
@@ -127,7 +140,7 @@ def main(out: Path) -> None:
             if d and d.get("kind") == "CustomResourceDefinition" and d["metadata"]["name"] in CRDS]
     assert len(crds) == len(CRDS), [d["metadata"]["name"] for d in crds]
     crds += [operator_crd(*k) for k in OPERATOR_KINDS]
-    # The kinds of the Prometheus operator that children outside the class apply.
+    # The kinds with a CRD that children outside the class apply.
     crds += [operator_crd(*k) for k in OWNED_KINDS]
     data = classlist.lists()
     kustomizations, helmreleases, owned = [], [], []
@@ -173,6 +186,9 @@ def main(out: Path) -> None:
     (out / "policy.json").write_text(json.dumps(policy))
     infra_flux = [d for d in yaml.safe_load_all((HERE.parent / "app/infra-flux-mcp.yaml").read_text()) if d]
     (out / "infra_flux_policy.json").write_text(json.dumps(infra_flux))
+    test_9 = classlist.build(ROOT / "kubernetes/apps/networking/envoy-gateway/test-9").docs
+    (out / "edge_test_9.json").write_text(json.dumps(
+        [d for d in test_9 if d["kind"] not in ("Job", "ServiceAccount")]))
     (out / "crds.json").write_text(json.dumps(crds))
     (out / "kustomizations.json").write_text(json.dumps(kustomizations))
     (out / "helmreleases.json").write_text(json.dumps(helmreleases))

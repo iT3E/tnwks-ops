@@ -1,0 +1,136 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ski-dev
+  labels:
+    app.kubernetes.io/name: ski-dev
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ski-dev
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ski-dev
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The page starts only when the network lets nothing out. Its image is a
+        # release and never a preview, because a preview could lie here.
+        - name: no-egress
+          image: ghcr.io/it3e/tnwks-ski-planner:0.44.0@sha256:7d99c8a8a2305f271d788a8dfbbf85dea4cbe0fdcd557c96cf5e09d5cf181700
+          command: ["python3", "-c"]
+          args:
+            - |
+              import os, socket, sys
+              names = [l.split()[1] for l in open("/etc/resolv.conf") if l.startswith("nameserver")]
+              api = os.environ["KUBERNETES_SERVICE_HOST"]
+              got_out = []
+              for what, host, port in (
+                  ("DNS", names[0], 53),
+                  ("API server", api, 443),
+                  ("internet", "1.1.1.1", 443),
+              ):
+                  try:
+                      socket.create_connection((host, port), timeout=3).close()
+                  except OSError as e:
+                      print(f"no way to {what}: {type(e).__name__}", flush=True)
+                  else:
+                      got_out.append(what)
+              ask = bytes.fromhex("000101000001000000000000") + b"\x07example\x03com\x00\x00\x01\x00\x01"
+              with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                  s.settimeout(3)
+                  try:
+                      s.sendto(ask, (names[0], 53))
+                      s.recv(512)
+                  except OSError as e:
+                      print(f"no DNS answer: {type(e).__name__}", flush=True)
+                  else:
+                      got_out.append("DNS answer")
+              sys.exit(f"egress is open: {got_out}" if got_out else 0)
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        # A release here moves with Renovate, before the live site does
+        # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
+        # preview stays until a pull request changes it.
+        - name: web
+          image: ghcr.io/it3e/tnwks-ski-planner:preview-fe71f147be4aa46513a73a63db286d16599f93ae@sha256:95d8629f97c32ac6bd9772ce85a070d3aaa0b54d1c36a0878cd2af5445f5f0e6
+          args: ["serve"]
+          env:
+            - name: PREVIEW_DIR
+              value: /app/examples
+            # Invented places for the backcountry screen on /next/. The app stops at
+            # its start when a setting for real data is here too.
+            - name: BACKCOUNTRY_SAMPLE
+              value: "on"
+            # The app stops at its start when this folder does not exist.
+            - name: RESULTS_DIR
+              value: /tmp
+            - name: PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

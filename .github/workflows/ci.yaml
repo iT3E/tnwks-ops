@@ -65,6 +65,7 @@ jobs:
       observability_long_tests: ${{ steps.domains.outputs.observability_long_tests }}
       observability_rehearsals: ${{ steps.domains.outputs.observability_rehearsals }}
       observability_tests: ${{ steps.domains.outputs.observability_tests }}
+      outside_sources: ${{ steps.domains.outputs.outside_sources }}
       security_regressions: ${{ steps.domains.outputs.security_regressions }}
       workflows: ${{ steps.domains.outputs.workflows }}
       terraform: ${{ steps.domains.outputs.terraform }}
@@ -175,6 +176,13 @@ jobs:
       issues: write
     uses: ./.github/workflows/dependency-compatibility.yaml
 
+  outside_sources:
+    needs: changes
+    if: needs.changes.outputs.outside_sources == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/outside-sources.yaml
+
   workflows:
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
@@ -213,6 +221,7 @@ jobs:
       - ansible
       - security_regressions
       - dependency_compatibility
+      - outside_sources
       - workflows
       - terraform
     runs-on: ubuntu-slim

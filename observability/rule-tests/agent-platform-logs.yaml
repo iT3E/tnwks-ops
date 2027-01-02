@@ -89,6 +89,49 @@ tests:
         eval_time: 35m
         exp_alerts: []
 
+  # The window resets at 7 days (604800 s). At 3.5 days half of it is gone.
+  - name: a week window on pace to pass its limit warns, and one under the pace does not
+    interval: 1m
+    input_series:
+      - series: homelab:ai_plan_utilization_ratio{k8s_cluster="one", window="seven_day"}
+        values: 0.4x3600 0.6x3600
+      - series: homelab:ai_plan_reset_timestamp_seconds{k8s_cluster="one", window="seven_day"}
+        values: 604800x7200
+    alert_rule_test:
+      # 24 hours in, 40% used: over the pace, but too early in the window.
+      - alertname: ModelPlanPaceHigh
+        eval_time: 24h
+        exp_alerts: []
+      # 84 hours in (half), 60% used: on pace for 120%.
+      - alertname: ModelPlanPaceHigh
+        eval_time: 84h
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      # 110 hours in, 60% used: on pace for 92%.
+      - alertname: ModelPlanPaceHigh
+        eval_time: 110h
+        exp_alerts: []
+
+  - name: an agent whose tool calls fail warns, and a few failures do not
+    interval: 1m
+    input_series:
+      - series: openclaw_tool_calls_total{job="openclaw-agents-infra", openclaw_tool="github"}
+        values: 0+1x120
+      - series: openclaw_tool_calls_total{job="openclaw-agents-infra", openclaw_tool="github", openclaw_tool_failure="tool_result_error"}
+        values: 0+1x120
+      - series: openclaw_tool_calls_total{job="openclaw-agents-household", openclaw_tool="recipes"}
+        values: 0+1x120
+      - series: openclaw_tool_calls_total{job="openclaw-agents-household", openclaw_tool="recipes", openclaw_tool_failure="Error"}
+        values: 0+0.04x120
+    alert_rule_test:
+      - alertname: AgentToolCallsFailing
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: AgentToolCallsFailing
+        eval_time: 100m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-infra}
+
   - name: a failed memory index fires until the next start, and an ok start keeps it clear
     interval: 1m
     input_series:

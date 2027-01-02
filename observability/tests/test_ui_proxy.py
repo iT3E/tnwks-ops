@@ -79,9 +79,12 @@ def proxy() -> dict:
 def test_the_ingress_sends_the_ui_to_the_proxy_after_the_same_check():
     ingress = one(APP / "ingress.yaml", "Ingress")
     annotations = ingress["metadata"]["annotations"]
-    (rule,) = ingress["spec"]["rules"]
-    (route,) = rule["http"]["paths"]
-    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
+    # Both hosts of the UI, the internal one and the one under the apex.
+    rules = ingress["spec"]["rules"]
+    assert [rule["host"] for rule in rules] == ["agents.${INTERNAL_DOMAIN}", "agents.${SECRET_DOMAIN}"]
+    for rule in rules:
+        (route,) = rule["http"]["paths"]
+        assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     service = one(PROXY, "Service")
     assert service["metadata"]["name"] == LABEL
     assert service["spec"]["ports"] == [{"name": "ui", "port": 8080, "targetPort": "ui", "protocol": "TCP"},
@@ -153,16 +156,20 @@ def test_only_the_proxy_reaches_the_gateway_port():
             assert str(gateway["port"] + 1) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
 
 
-def test_the_proxy_policy_lets_in_the_two_controllers_and_out_two_servers():
+def test_the_proxy_policy_lets_in_the_edge_and_out_two_servers():
     policy = one(PROXY, "CiliumNetworkPolicy")
     assert policy["spec"]["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": LABEL}}
     (controller, kubelet) = policy["spec"]["ingress"]
     # The internal controller, and the public one for the public hosts
-    # (ingress-public.yaml, sandbox-ingress-public.yaml).
+    # (ingress-public.yaml, sandbox-ingress-public.yaml). Then the proxies of
+    # the public Gateway, for the routes of the same hosts.
     assert [e["matchLabels"] for e in controller["fromEndpoints"]] == [{
         "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
         "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": instance,
-        "app.kubernetes.io/component": "controller"} for instance in ("ingress-nginx-internal", "ingress-nginx")]
+        "app.kubernetes.io/component": "controller"} for instance in ("ingress-nginx-internal", "ingress-nginx")] + [{
+        "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
+        "app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
+        "gateway.envoyproxy.io/owning-gateway-name": "public"}]
     assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}, {"port": "8082", "protocol": "TCP"}]}]
     assert kubelet == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "8081", "protocol": "TCP"}]}]}
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:

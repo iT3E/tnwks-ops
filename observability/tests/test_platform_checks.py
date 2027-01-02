@@ -273,8 +273,8 @@ def test_the_role_deletes_only_the_probes_record():
 
 
 # The straight tries of the isolation check and of the MCP server of
-# finance pass on a time out only, as the tries at the read servers and the
-# vault servers do (test_main_read_servers.py, test_main_vault.py): a policy
+# finance pass on a time out only, as the tries at the read servers do
+# (test_main_read_servers.py): a policy
 # drop in this cluster is silent. A refusal is what a Service with no ready
 # pod gives at once, and a name that does not resolve reaches nothing: both
 # prove nothing about the policy. An answer is a hole.
@@ -957,7 +957,7 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
         assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "household-hass", "finance"}
+    assert set(names) == {"infra-host", "main-cluster", "household-hass", "finance"}
     for name in names:
         assert name in clients and "infra-probe" not in clients[name]
 
@@ -1017,15 +1017,14 @@ HOUSEHOLD_PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gat
 
 def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_the_others():
     """BROWSER_ROUTE is a route of the client household-probe at its own URL;
-    the other vault and each REFUSED_ROUTES URL are routes where that client
-    has no key. The vault route of the coordinator joins with its server."""
+    each REFUSED_ROUTES URL is a route where that client has no key."""
     env = probe_env(HOUSEHOLD_PROBE)
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "household-probe" in c}
     # The calendar route has a check of its own (CALENDAR_HOUSEHOLD_ROUTE,
     # below).
-    assert probe_routes - {"coordinator-vault", "household-hass", "household-hamcp", "household-calendar",
+    assert probe_routes - {"household-hass", "household-hamcp", "household-calendar",
                            "household-mealie"} == {
         env["BROWSER_ROUTE"]} == {"household-browser"}
     # The Home Assistant route has a check of its own (HASS_HOUSEHOLD_ROUTE,
@@ -1044,9 +1043,9 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
         "household-mealie", "http://mcp-gateway.ai.svc.cluster.local:3000/household-mealie/mcp")
     assert "mealie-mcp.agents-household.svc.cluster.local:3000" in env["GATEWAY_ONLY_SERVERS"].split(",")
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
-    refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
+    refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"finance", "main-vault", "main-host", "finance-vault"} | INFRA_ROUTES
+    assert set(names) == {"finance", "main-cluster", "main-host"} | INFRA_ROUTES
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"

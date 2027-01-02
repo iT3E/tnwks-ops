@@ -16,7 +16,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#peersiteunreachable"
             summary: "The other WSL site's Prometheus hasn't answered for 10 minutes."
             description: >-
@@ -45,7 +45,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/wsl/lan-exposure.md#lanserviceunreachable"
             summary: "{{ $labels.service }} of {{ $labels.k8s_cluster }} doesn't answer on its LAN bridge ({{ $labels.instance }})."
             description: >-
@@ -80,7 +80,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
             summary: "{{ $labels.pod }}'s standby is {{ $value }} WAL segments (16 MB each) behind the primary."
             description: >-
               The replica cluster here hasn't caught up with the other site's

@@ -28,7 +28,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
             summary: "The backup into {{ $labels.backup }} has not succeeded for over 36 hours"
             description: >-
               No run of the backup that writes {{ $labels.backup }} in the host folder of the

@@ -1,0 +1,125 @@
+---
+# One elevation tile of the USGS, from degrees to UTM metres, and the 3D ground of three
+# invented places on it (docs/apps/ski-elevation.md). The app uses nothing of it.
+#
+# It is suspended. The schedule has no year, so it must stay suspended but for the day of a run.
+# The image of the app is no release: it is the preview image of one commit of tnwks-ski-planner
+# PR 74. scripts/tree_cover.py is of the same commit, because no image has that folder.
+#
+# A CronJob and not a Job: the Flux account of an app may not write a Job
+# (docs/operations/flux-lockdown.md).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ski-elevation-try
+  labels:
+    app.kubernetes.io/name: ski-elevation-try
+spec:
+  suspend: true
+  # Not a plan: the minute of the last run on 2 January 2027, in UTC.
+  schedule: "40 16 2 1 *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # An hour for the work, and three for the log to stay (stay.py).
+      activeDeadlineSeconds: 14400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ski-elevation-try
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          # Ask for the name as it is, so the DNS rule needs one name only.
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
+          initContainers:
+            # One library of the system for the trees, from the same Debian release as the image of the
+            # app. It is first, so that an image that can not be pulled shows at once.
+            - name: system
+              image: docker.io/library/httpd:2.4.72-trixie@sha256:1d8c9f08f254f0c26dd44956602919754ee47cc82290f6ab57ea8b89ee9490fc
+              command: ["/bin/sh", "/scripts/system.sh"]
+              resources: &room
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  # The trees need most of it: about 1 GiB, computed and not measured.
+                  memory: 2Gi
+              securityContext: &closed
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts: &mounts
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+            - name: fetch
+              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
+              command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
+              env: &tile
+                # A dated file, so it stays the same. The size and the ETag are of its store.
+                - name: TILE_URL
+                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w108/USGS_13_n38w108_20260630.tif
+                - name: TILE_SIZE
+                  value: "429963163"
+                - name: TILE_ETAG
+                  value: 41f91a8f325d53f55f40e5d68a3411f3-83
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
+            - name: convert
+              image: ghcr.io/osgeo/gdal:alpine-small-3.13.4@sha256:5a17c490fec60341b8c560265e0df28328bee270f1e545cd751c305cf4204c18
+              command: ["/bin/sh", "/scripts/convert.sh"]
+              env:
+                # NAD 83 (2011) in degrees, and the same in UTM zone 13.
+                - name: SOURCE_CRS
+                  value: EPSG:6318
+                - name: TARGET_CRS
+                  value: EPSG:6342
+                - name: HOME
+                  value: /tmp
+                - name: GDAL_CACHEMAX
+                  value: "64"
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
+          containers:
+            - name: spots
+              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
+              command: ["python3", "/scripts/stay.py"]
+              env: *tile
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
+          volumes:
+            # The tile has 0.43 GB, and the libraries for the trees 0.2 GB.
+            - name: work
+              emptyDir:
+                sizeLimit: 2Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: scripts
+              configMap:
+                name: ski-elevation-try

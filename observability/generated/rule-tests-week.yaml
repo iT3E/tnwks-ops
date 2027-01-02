@@ -35,7 +35,7 @@ tests:
         k8s_cluster: homelab-wsl
       exp_annotations:
         summary: 1 running containers on homelab-wsl have a Trivy report of their tag, not of the image that runs
-        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster=homelab-wsl
+        dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster=homelab-wsl
         runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#securityimagesscannedbytag
         description: 'For a week, containers on this cluster have run an image that no report has: the tag was pushed
           again after the node pulled it, and the report is of the image that the tag points to now. The check image-vulnerabilities
@@ -81,7 +81,7 @@ tests:
         export: '2026-12-10'
       exp_annotations:
         summary: The export 2026-12-10 of adult1 is still in Drive 7 days after its notice
-        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
         description: The export is in the archive, and has been in Drive for 7 days since its notice (PhotoArchiveExportSafeToDelete).
           Drive fills, and the photo backup of a phone stops when it is full. The account holder deletes the export
           from the Takeout folder of Drive.

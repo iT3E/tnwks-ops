@@ -6,6 +6,9 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: ski-planner
+  annotations:
+    # The bare address opens the new page.
+    nginx.ingress.kubernetes.io/app-root: /next/
 spec:
   ingressClassName: nginx-internal
   # The default certificate of the controller covers the host. Listing it makes
@@ -13,9 +16,10 @@ spec:
   tls:
     - hosts:
         - &host ski.${INTERNAL_DOMAIN}
+        - &apexHost ski.${SECRET_DOMAIN}
   rules:
     - host: *host
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -24,3 +28,5 @@ spec:
                 name: ski-planner
                 port:
                   name: http
+    - host: *apexHost
+      http: *http

@@ -1,0 +1,20 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: plausible-tracking
+spec:
+  hostnames:
+    - "analytics.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /js
+        - path:
+            type: Exact
+            value: /api/event
+      filters: []
+      backendRefs:
+        - name: plausible
+          port: 8000

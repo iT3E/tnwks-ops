@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Rule `signed-in`: each signed-in user gets in (../README.md).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./policy.yaml
+  - ./sign-in.yaml
+replacements:
+  # The policy gets the name of the route, and names it as its target.
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: SecurityPolicy
+        fieldPaths:
+          - metadata.name
+          - spec.targetRefs.0.name
+      - select:
+          kind: EnvoyExtensionPolicy
+        fieldPaths:
+          - metadata.name
+          - spec.targetRefs.0.name
+patches:
+  # A session that the check renews: its cookie goes back to the browser.
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      - op: add
+        path: /spec/rules/0/filters/-
+        value:
+          type: ResponseHeaderModifier
+          responseHeaderModifier:
+            add:
+              - name: Set-Cookie
+                value: "%REQ(Set-Cookie)%"

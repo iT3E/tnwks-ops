@@ -13,7 +13,7 @@ spec:
             severity: critical
           annotations:
             summary: Wazuh has an active-response notification channel
-            dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
+            dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
             runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhactiveresponsechannel
         - alert: WazuhActiveResponseChannelCountStale
           expr: >-
@@ -24,7 +24,7 @@ spec:
             severity: warning
           annotations:
             summary: The Wazuh notification channel count is missing or stale
-            dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
+            dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
             runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhactiveresponsechannelcountstale
 ---
 # The count of indices that are not on their policy of tnwks, from the count
@@ -46,7 +46,7 @@ spec:
             severity: warning
           annotations:
             summary: An index of a Wazuh stream is not on its retention policy
-            dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
+            dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
             runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhindicesoffpolicy
         - alert: WazuhIndicesCountStale
           expr: >-
@@ -57,5 +57,5 @@ spec:
             severity: warning
           annotations:
             summary: The Wazuh count of indices off their retention policy is missing or stale
-            dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
+            dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
             runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhindicescountstale

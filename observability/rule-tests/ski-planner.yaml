@@ -1,0 +1,232 @@
+# Cases for the alerts of the ski planner
+# (kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/ski-planner.yaml).
+# One sample each minute: "0x9" is 10 samples. The numbers of a run are those of
+# 2026-12-31 in round form: about 1,200 updated rows and 40 new ones.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/ski-planner.yaml
+evaluation_interval: 1m
+tests:
+  - name: runs at minutes 10, 370 and 730, then the collector is gone, and a run at 2931 ends the alerts
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 40x359 80x359 120x2200 160x60
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1200x359 2400x359 3600x2200 4800x60
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x2991
+    alert_rule_test:
+      - alertname: SkiPlannerResultsLate
+        eval_time: 100m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 700m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 1265m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 1275m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 1275m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 2165m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 2175m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsLate
+        eval_time: 2175m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsLate
+        eval_time: 2950m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 2950m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 375m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 2175m
+        exp_alerts: []
+  - name: the migration fails from minute 370, each run stores one row for the page and nothing else
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 40x359 41x359 42x300
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1200x1020
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x369 1x9 2x9 3x9 4x9 5x9 6x9 7x9 8x590
+    alert_rule_test:
+      - alertname: SkiPlannerRunFails
+        eval_time: 360m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 385m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 400m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 440m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 600m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 540m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 560m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+  - name: an error after the forecasts, so the same rows come again every 11 minutes with no rollback
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x300
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1150x10 2300x10 3450x10 4600x10 5750x10 6900x10 8050x10 9200x10 10350x200
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x300
+    alert_rule_test:
+      - alertname: SkiPlannerRunFails
+        eval_time: 45m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 55m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 200m
+        exp_alerts: []
+  - name: an error after the forecasts with a slow router, the tries are 21 minutes apart
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x300
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1150x20 2300x20 3450x20 4600x20 5750x200
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x300
+    alert_rule_test:
+      - alertname: SkiPlannerRunFails
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 85m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 95m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 250m
+        exp_alerts: []
+  - name: three releases in 90 minutes are no failure, also when each run stores its calls in the next step
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x20 1700x29 3400x29 5100x260
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x19 1200x29 2400x29 3600x261
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x340
+    alert_rule_test:
+      - alertname: SkiPlannerRunFails
+        eval_time: 50m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 90m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 110m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 100m
+        exp_alerts: []
+  - name: four releases in 90 minutes are the false alarm that we accept
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x20 1700x19 3400x19 5100x19 6800x260
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x19 1200x19 2400x19 3600x19 4800x261
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x340
+    alert_rule_test:
+      - alertname: SkiPlannerRunFails
+        eval_time: 75m
+        exp_alerts: []
+      - alertname: SkiPlannerRunFails
+        eval_time: 85m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 250m
+        exp_alerts: []
+  # 0.3 rows each minute are 3 rows at a try every 10 minutes: 157 rows in 8 h
+  # 45 min and 427 in 23 h 45 min. A limit of 100 rows would stay quiet.
+  - name: failed tries for a day, each adds 3 rows that the database takes back, and they do not hide the missing run
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 40+0.3x1600
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1200x1600
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 0+0.1x1600
+    alert_rule_test:
+      - alertname: SkiPlannerResultsLate
+        eval_time: 540m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 560m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 1430m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsTooOld
+        eval_time: 1455m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsLate
+        eval_time: 1455m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerRunFails
+        eval_time: 1455m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+  - name: the counters of the database are gone
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 40x100
+      - series: cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x9 1200x100
+      - series: cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner", pod="ski-planner-pg-1"}
+        values: 0x110
+    alert_rule_test:
+      - alertname: SkiPlannerResultsLate
+        eval_time: 120m
+        exp_alerts: []
+      - alertname: SkiPlannerResultsLate
+        eval_time: 140m
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - alertname: SkiPlannerResultsLate
+        eval_time: 2000m
+        exp_alerts:
+          - exp_labels: {severity: warning}

@@ -2,8 +2,8 @@
 
 The page the kitchen display shows as its screensaver: photos from Immich's
 **Kitchen screensaver** album with a box of household info over them, at
-`https://kitchen-screensaver.internal.tnwks.us` (LAN and admin VPN only,
-`nginx-internal`). The display opens it in the ImmichFrame Android app's
+`https://kitchen-screensaver.internal.tnwks.us` and the same name under the
+apex (LAN and admin VPN only, `nginx-internal`). The display opens it in the ImmichFrame Android app's
 screensaver (a "dream"), which starts after 5 idle minutes; a tap goes back
 to the Home Assistant dashboard. The [ImmichFrame server](immichframe.md)
 stays deployed as the fallback.
@@ -202,8 +202,8 @@ python3 -m unittest discover -s tests      # fakes for Home Assistant and Immich
 
 To look at it like the display does, run `src/server.py` on a workstation
 with the credentials from `kitchen-screensaver.env` and
-`HASS_URL=https://hass.internal.tnwks.us`,
-`IMMICH_URL=https://immich.internal.tnwks.us`, `PORT=8765`, and render
+`HASS_URL=https://hass.tnwks.us`,
+`IMMICH_URL=https://immich.tnwks.us`, `PORT=8765`, and render
 `http://localhost:8765/?authsecret=<secret>` at a 720x1280 viewport
 (Playwright: intercept `/api/info` and `/api/photos` to try themes,
 calendars and photo mixes; `page.clock.set_fixed_time` for a date).

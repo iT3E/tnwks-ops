@@ -23,7 +23,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: host-mcp
-        # Out of the DNS of the namespace, as the vault server: the profiles
+        # Out of the DNS of the namespace: the profiles
         # name the SSH addresses, and the proxy calls the server on
         # loopback, so the pod looks up no name (networkpolicy.yaml).
         agents.home.arpa/dns: none
