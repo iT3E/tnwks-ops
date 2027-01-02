@@ -7,10 +7,8 @@
 #   random key get a 401 each; the probe key opens a session, lists exactly
 #   the tools of the rule of the route (the list in the gateway's config,
 #   mounted here), and a call is refused at the gateway;
-# - the probe key gets a 401 on the vault route of finance, and a straight
-#   connection to the vault server of finance times out (R6);
-# - the probe key gets a 401 on a route of finance, on the vault and
-#   host routes of main, and on each route of infra;
+# - the probe key gets a 401 on a route of finance, on a read route and the
+#   host route of main, and on each route of infra (R6);
 # - a straight connection to the browser server times out: only the gateway
 #   may reach it. This pod is a pod of the agent's namespace that is not the
 #   gateway;
@@ -35,8 +33,7 @@
 #   agent user, the slugs of the egress check of the server are those of that
 #   user, and a write is refused at the gateway; a straight connection to the
 #   server times out.
-# The vault route of the coordinator (coordinator-vault) joins this probe
-# with its vault server. It changes no data. A failed run alerts as the
+# It changes no data. A failed run alerts as the
 # other checks do (AgentPlatformCronJobFailed, AgentPlatformCheckStale).
 apiVersion: batch/v1
 kind: CronJob
@@ -102,14 +99,10 @@ spec:
                   value: http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp
                 - name: BROWSER_ROUTE
                   value: household-browser
-                - name: OTHER_VAULT_GATEWAY_URL
-                  value: http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp
-                - name: OTHER_VAULT_SERVER
-                  value: vault-server.agents-finance.svc.cluster.local:8080
                 - name: REFUSED_ROUTES
                   value: >-
                     http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp,
-                    http://mcp-gateway.ai.svc.cluster.local:3000/main-vault/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/main-cluster/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
@@ -120,7 +113,6 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp,
-                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
@@ -192,8 +184,7 @@ spec:
                 name: mcp-gateway-probe-config
 ---
 # The gateway probe may call the MCP gateway, and may try the browser server
-# and the vault server of finance straight: the policy of each server, not
-# this one, must stop that.
+# straight: the policy of each server, not this one, must stop that.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -214,8 +205,7 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
-    # The browser server and the vault server of finance, straight: their
-    # own policies must stop that.
+    # The browser server, straight: its own policy must stop that.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: ai
@@ -224,15 +214,6 @@ spec:
       toPorts:
         - ports:
             - port: "8000"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: agents-finance
-            app.kubernetes.io/name: vault-server
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-      toPorts:
-        - ports:
-            - port: "8080"
               protocol: TCP
     # The Mealie server of the household: only the gateway may reach it.
     - toEndpoints:

@@ -394,7 +394,7 @@
               }
             }
           },
-          "description": "The worst state of the snapshot policies of the state volumes and the vault shares.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "The worst state of the snapshot policies of the state volumes and the shares.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-4": {
@@ -4130,7 +4130,7 @@
               }
             }
           },
-          "description": "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/finance-vault).\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "Requests to the MCP gateway in the selected range, by route, HTTP method and status. The GET with 405 that each start of a client makes is left out: the gateway offers no stream on a stateless route, and that is not a failure. A route is the tools of one trust domain (default/finance, default/main-cluster).\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-25": {

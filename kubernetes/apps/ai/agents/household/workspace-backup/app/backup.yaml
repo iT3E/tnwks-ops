@@ -2,8 +2,8 @@
 # The shares of the household agents to the Kopia repository of the household
 # (ClusterRepository agents-household), one SnapshotPolicy for each share, in
 # the form of ../../../infra/workspace-backup/app/backup.yaml. The backups of
-# the vaults in agents-main and agents-finance keep running until their vault
-# servers go.
+# the vaults in agents-main and agents-finance went with their vault servers
+# (effort 0017, WS10); their old snapshots stay in those repositories.
 apiVersion: kopiur.home-operations.com/v1alpha1
 kind: SnapshotPolicy
 metadata:

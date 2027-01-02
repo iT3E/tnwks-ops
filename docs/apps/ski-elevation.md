@@ -1,0 +1,164 @@
+# Ski elevation try
+
+A try for the [ski planner](ski-planner.md), with one tile in each run: can it use the
+elevation data of the USGS after a change from degrees to metres, and how far do the heights
+miss known survey marks? The CronJob `ski-elevation-try` has the namespace `ski-elevation` for
+itself, on homelab-wsl-02. It is suspended but for the day of a run. Manifests: `kubernetes/apps/ski-elevation/`. Neither the live site
+nor the [dev site](ski-dev.md) uses anything of it.
+
+| Step | Image | What it does |
+| --- | --- | --- |
+| `fetch` | the app | gets one dated tile and compares its size and its ETag |
+| `convert` | GDAL | changes it to UTM with cells of 10 m, and reads the heights at the marks |
+| `measure` | the app | picks the marks, prints each miss, reads the file with `elevation_file.py`, and says pass or no pass |
+
+| Run | Tile | Result |
+| --- | --- | --- |
+| 1, 2 January 2027 | n38w120 | largest miss 3.08 m of the 8 marks taken, 4.48 m of all 19 that fit. The app takes the file from a limit of 3.5 m |
+| 2, 2 January 2027, 04:20 UTC | n40w106 | OPEN, no pass, for a limit of 5 m: largest miss 2.95 m of the 8 marks taken, but 5.31 m of all 125 that fit. The app takes the file from a limit of 3 m, and with 5 m it sees a shift of 5 cells to each side |
+| 3, 2 January 2027, 05:10 UTC | n38w108 | it tests the limit of 5 m again, with one more rule for the marks |
+
+The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
+ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
+run 2 stays as it is.
+
+## What it may do
+
+- **Out:** DNS for the one name `prd-tnm.s3.amazonaws.com`, and that host on port 443. The
+  default deny of the namespace holds the rest, and nothing comes in.
+- **Nothing to take:** no Secret, no database, no token of a service account.
+- **Small:** the quota has room for one pod of one CronJob, and for no Secret, Service, page
+  or volume claim. The tile and the new file are on up to 2 GiB of temporary disk.
+
+The Flux account `flux-child-ski-elevation` has the shared role `flux-child`, as each app
+outside the class, and only in this namespace. That role could write a Secret or a
+Deployment; the quota refuses both, and the account can not change the quota. The role could
+also write a network rule, and the quota does not stop that. Rules add up, so one more rule
+could open this namespace. It needs a merged pull request.
+
+The infra agent has the same three bindings here as in each other namespace of the site. With two
+of them it reads the log and the policy. The third one could restart an app or pause a Flux object
+here, and there is no such app or object. It has no right to start or to change the job.
+
+## What it waits for
+
+A release of the app with the reader of tnwks-ski-planner PR 55, which comes after PR 51, and that
+image in `cronjob.yaml`. Nobody starts the job before. With an older one, `measure` prints the
+misses, then `WAITS`, and the run fails.
+
+For one run, set `schedule` to a minute of that day and `suspend` to false in one pull
+request. A test holds `suspend`, so that pull request changes the test too. Read the result, then
+set both back:
+
+```sh
+kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
+```
+
+## How the survey marks are picked
+
+The marks are from the National Geodetic Survey. `marks.csv` has all that we found in
+the square of the tile on 2027-01-02 with an adjusted position and a NAVD 88 height from
+levelling or GPS: 114 marks. Each answer of the survey was whole. A mark with a position read from a map, or a height computed from an
+older system, is not in it. The job does not ask the survey, so it needs no second host.
+
+`measure.py` takes a mark only when:
+
+- its position is in NAD 83 (2011), as the tile by our assumption. The app refuses another version
+- it is set in the ground or in natural rock, by the setting code of the survey: 4, 7, 9, 15, 17, 49,
+  59, 60, 65, 66 or 80. A mark in a wall, a concrete ledge, a bridge, a pavement or an other built
+  thing can stand above the ground, so its height is not the one of the ground. Each other code is
+  out, and so is a mark with none. This rule is from after run 2 and from before any look at the
+  tile of run 3. We also read the line "specific setting" in the data sheets, and no mark had one
+- its condition is good, or it was seen in 2000 or later and is not reported as lost
+- the 3 x 3 cells around it all have a height, with 10 m at most between the lowest and
+  the highest. With cells of 10 m this takes slopes up to 27 degrees, so steep ground can be
+  among the marks. There, a small error of the position is a large one of the height. The 10 m
+  were decided before any miss was known, and they stay.
+
+From these it takes 8, in turn from each quarter of the tile, in the order of their ID.
+It needs 5 or more, in 3 quarters or more, with 50 m or more between the lowest and the
+highest. With fewer, the answer is "not known". The 50 m are our own number for this try, with
+no source.
+
+99 of the 114 meet all points but the last. The job decides that one on its own cells.
+
+The rule never looks at the height of a mark against the file.
+
+## Runs 2 and 3: does a limit of 5 m hold?
+
+The 5 m were decided after the first run, before anything of the second tile was looked at. So was
+this rule, and it is the same for run 3. The tile had to be mountain ground in an other survey project, with 16 marks or more; it
+is the first of a list that met this.
+
+- **PASS:** each mark that fits the rule above misses by 5.00 m or less, taken or not. The app
+  takes the file with a limit of 5 m. And it refuses the same file with the marks moved by 5 cells
+  (50 m) to the north, south, east and west, as it would be with a shifted file.
+- **FAIL:** a taken mark misses by more, or the app says `known_point_missed`.
+- **OPEN, which is no pass:** all else. For example a mark that fits and is not taken misses by
+  more, the app says `known_points_prove_nothing`, a shift is not seen, or a step breaks.
+
+After a FAIL or an OPEN we look for the cause, and the limit is not raised. Run 3 is a new run with
+the one more rule, and it is the last one of this kind. A pass is written down as "pass on tile 3,
+after one open run and one added rule".
+
+Marks that are out only for steep ground are printed with "steep", and those that are out only for
+their setting with "not on the ground". Both are to read and not for the answer. The limit goes into
+the app in a change of its own, after a pass.
+
+`convert` also prints what the tile says about its system, the most memory of `gdalwarp` alone,
+the file cache beside the peak of the kernel, and the disk. Its first run came to its 512 MiB, so
+the limit is 1 GiB now.
+
+## What happens with a miss
+
+- Each miss is printed, with the miss of the tile itself before the change. If only the
+  first one is large, the change is wrong. If both are, the tile or the mark is. Beside them is
+  the relief, from the lowest to the highest of the 3 x 3 cells, so that a miss on steep ground
+  can be seen as one.
+- The marks that fit the rule and are not among the 8 are printed too, each with "not taken".
+  They are only to read: the largest miss and the last line use the taken marks alone.
+- Nobody takes out a mark because it misses, and nobody picks an other one for it.
+- The job also prints the smallest limit, in steps of 0.5 m, with which the app takes
+  the file. This is the largest miss, rounded up, and no proposal for the limit. The app has no limit (`LIMIT_M` is `None`), so the script sets that constant in its own
+  process, as the tests of the app do. Nothing in the app changes.
+- The app can also say `known_points_prove_nothing`: the marks do not see a shift of 5 cells, or a
+  wrong unit, with that limit. Then no wider limit helps, and the marks are not good enough.
+- When the app has a limit, one mark that misses by more refuses the whole file, and the
+  elevation is "not known".
+
+## Assumption: NAD 83 is the version of 2011
+
+The tile says only "NAD 83". That name has versions, and they are not at the same place.
+We take it as NAD 83 (2011), EPSG:6318, and `convert` states this instead of a guess by
+the program. We have not proved it. The target is EPSG:6342, the same system in UTM zone
+13, so no step moves the data to an other one. The heights stay as they are: metres in
+NAVD 88.
+
+## The marks as WGS 84
+
+The app compares in WGS 84. Each mark goes in with its datum, NAD 83 (2011), and the app moves it
+with the code that moves the grid: 1.3 m to the west and 0.4 m to the north at the marks, with no
+change of the height. There is no second conversion here. GDAL compares the marks before that, in
+NAD 83 (2011), as the tile.
+
+The size and the sign of the move were checked with positions that NOAA publishes in both
+systems, for three stations of its network. The app gives the same to 1 mm. It was not checked with
+GDAL.
+
+## Remove it after the try
+
+1. Write down the result: the log goes with the namespace.
+2. In one pull request, remove `kubernetes/apps/ski-elevation/`, its three lines in
+   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, its name in `.sops.yaml`, its three bindings in
+   `kubernetes/apps/ai/agents/infra/site2/read-access/app/`, the test
+   `observability/tests/test_ski_elevation_try.py`, this page and its
+   line in `docs/README.md`. Then write the lists and the account again, and commit what changes:
+
+   ```sh
+   python3 kubernetes/apps/flux-system/admission/classlist.py write
+   python3 kubernetes/apps/flux-system/lockdown/accounts.py write
+   ```
+
+3. The namespace has no prune label, so Flux deletes it after the merge, with all that is in
+   it. Look: `kubectl get namespace ski-elevation` must find nothing, and
+   `kubectl -n flux-system get kustomization,serviceaccount | grep ski-elevation` too.

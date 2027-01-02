@@ -5,7 +5,7 @@ the client certificate of its admin, over HTTPS, with the standard library
 only. It first binds both policies with Deny, to test each rule, then with
 the bindings of the way back (Audit and Warn), to show that those refuse nothing and
 warn. Each pod is a dry run, so no pod is made. No kubelet runs. The
-volumes and claims of the vault shares of git are made for real, under both
+volumes and claims of the shares of git are made for real, under both
 bindings: the binder of the controller manager binds each claim to its
 volume, with no pod, and its update of each volume passes the rule.
 """
@@ -189,12 +189,6 @@ def take_off_the_list(name):
 
 
 LISTED_VOLUMES = [
-    ("nfs-vault-main-rw", "/vault-main", False, "agents-main", "vault-rw"),
-    ("nfs-vault-main-ro", "/vault-main", True, "agents-main", "vault-ro"),
-    ("nfs-vault-finance-rw", "/vault-finance", False, "agents-finance", "vault-rw"),
-    ("nfs-vault-finance-ro", "/vault-finance", True, "agents-finance", "vault-ro"),
-    ("nfs-vault-household-rw", "/vault-main", False, "agents-household", "vault-rw"),
-    ("nfs-vault-household-ro", "/vault-main", True, "agents-household", "vault-ro"),
     ("nfs-vault-infra-rw", "/vault-infra", False, "agents-infra", "vault-rw"),
     ("nfs-vault-infra-ro", "/vault-infra", True, "agents-infra", "vault-ro"),
     ("nfs-ws-infra", "/agents-infra", False, "agents-infra", "workspace-share"),

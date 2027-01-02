@@ -100,7 +100,6 @@ spec:
                     infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
                     infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp,
                     infra-github-read=http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp,
-                    infra-vault=http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
                     infra-diagram=http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp
                 # The counts of the namespaces that the Grafana server hides:
                 # the same three as its enforced matchers
@@ -125,7 +124,6 @@ spec:
                   value: >-
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-cluster/mcp,
-                    http://mcp-gateway.ai.svc.cluster.local:3000/coordinator-vault/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp
                 # The servers of infra, straight from this namespace: their
@@ -133,7 +131,7 @@ spec:
                 # refusal (no ready backend), an answer and a name that does
                 # not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
-                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,vault-server.agents-infra.svc.cluster.local:8080,diagram-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080,hass-proxy.agents-infra.svc.cluster.local:3000
+                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,diagram-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080,hass-proxy.agents-infra.svc.cluster.local:3000
               # PROBE_KEY.
               envFrom:
                 - secretRef:
@@ -223,11 +221,6 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: write-guard
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The vault server: only the gateway may reach it.
-        - matchLabels:
-            io.kubernetes.pod.namespace: agents-infra
-            app.kubernetes.io/name: vault-server
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The diagram server: only the gateway may reach it.
         - matchLabels:

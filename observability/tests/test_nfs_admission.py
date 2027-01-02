@@ -30,11 +30,8 @@ USERS = {
     "kubernetes/apps/tools/actions-runner-controller/runner/app/helmrelease.yaml": "tools",
     "kubernetes/apps/networking/unifi/app/gdrive-copy.yaml": "networking",
 }
-# The volumes and claims of the share of each trust domain with a vault.
+# The volumes and claims of the old vault of infra, and of each workspace.
 SHARES = {
-    "main": ROOT / "kubernetes/apps/ai/agents/main/vault-share",
-    "finance": ROOT / "kubernetes/apps/ai/agents/finance/vault-share",
-    "household": ROOT / "kubernetes/apps/ai/agents/household/vault-share",
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
     # The share of the infra agent, its workspace (effort 0017).
     "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
@@ -157,13 +154,7 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             assert name == f"nfs-vault-{domain}-{'ro' if read_only == 'true' else 'rw'}", name
         shares.setdefault(path, set()).add((read_only, namespace, claim))
     assert shares == {
-        # The vault of main, which the coordinator of the household takes
-        # (effort 0007): the volumes of both stay until agents-main goes.
         "/vault-main": {
-            ("false", "agents-main", "vault-rw"),
-            ("true", "agents-main", "vault-ro"),
-            ("false", "agents-household", "vault-rw"),
-            ("true", "agents-household", "vault-ro"),
             # The workspace of the coordinator, in place (effort 0017).
             ("false", "agents-household", "workspace-share-coordinator"),
             ("true", "agents-household", "workspace-share-coordinator-ro"),
@@ -173,8 +164,6 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             ("true", "agents-infra", "vault-ro"),
         },
         "/vault-finance": {
-            ("false", "agents-finance", "vault-rw"),
-            ("true", "agents-finance", "vault-ro"),
             # The workspace of the finance agent, in place (effort 0017).
             ("false", "agents-household", "workspace-share-finance"),
             ("true", "agents-household", "workspace-share-finance-ro"),

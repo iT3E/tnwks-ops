@@ -64,6 +64,14 @@ def sandbox(name, image, volumes=None, namespace=HOUSEHOLD, init=None, labels=WO
     return call("POST", f"/api/v1/namespaces/{namespace}/pods?dryRun=All", body)
 
 
+def admitted_claim(name):
+    """The claim of an admitted pod, None for a refusal. One request gives both
+    the status and the body: while the API server loads the policies, the next
+    request can get another answer."""
+    status, body = sandbox(name, NEW)
+    return claim_name(body) if status == 201 else None
+
+
 def setUpModule():
     wait_for("API server", lambda: call("GET", "/readyz")[0] == 200, 120)
     status, body = call("POST", "/api/v1/namespaces", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": HOUSEHOLD}})
@@ -73,8 +81,7 @@ def setUpModule():
     for doc in POLICIES:
         status, body = call("POST", f"{ADMISSION}/{PLURAL[doc['kind']]}", doc)
         assert status == 201, body
-    wait_for("mutation in force", lambda: claim_name(sandbox(COORDINATOR, NEW)[1]) == AGENTS[COORDINATOR]
-             if sandbox(COORDINATOR, NEW)[0] == 201 else False)
+    wait_for("mutation in force", lambda: admitted_claim(COORDINATOR) == AGENTS[COORDINATOR])
     wait_for("guard in force", lambda: sandbox(UNKNOWN, NEW)[0] == 403)
 
 

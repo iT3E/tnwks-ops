@@ -3,6 +3,103 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.880.0 - 2027-01-02
+
+### Removed
+
+* agents: the vault servers of main, finance and infra are gone (effort 0017, WS10), with their MCP gateway routes, keys, probes and network policies, the volumes and claims of the old vaults in agents-main, agents-finance and agents-household, the vault backups of main and finance (the old snapshots stay in their repositories) and the mount of the old vault in the infra gateway. Each agent has its notes in its workspace. The exports, their claims in storage and all files stay
+
+## v2.879.0 - 2027-01-02
+
+### Added
+
+* Routes of the Gateway API for the other 24 public route objects, on site 1. The routes of today stay as they are.
+
+## v2.878.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: a third and last run, on 2 January at 05:10 UTC, with survey marks on the ground only
+
+## v2.877.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: suspended again after its second run
+
+## v2.876.0 - 2027-01-02
+
+### Added
+
+* Kustomize components that give a route of the Gateway API its access rule (kubernetes/components/edge-route), and the first route that uses them, of echo-server.
+
+## v2.875.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: a second run with another tile, on 2 January at 04:20 UTC, which tests a limit of 5 m
+
+## v2.874.0 - 2027-01-02
+
+### Changed
+
+* ski-elevation: the elevation try is suspended again after its one run
+
+## v2.873.0 - 2027-01-02
+
+### Changed
+
+* ski-dev: the dev site runs release 0.39.0 of the ski planner and shows the backcountry screen with invented places
+
+## v2.872.1 - 2027-01-02
+
+### Fixed
+
+* Two tests no longer fail at random: the setup of the household share policies and the request checks of the seal endpoint
+
+## v2.872.0 - 2027-01-02
+
+### Added
+
+* Envoy Gateway v1.10.1 on site 1 with a public Gateway, its policies, a test route, alerts and a runbook (docs/operations/envoy-gateway.md). It gets no traffic.
+
+## v2.871.0 - 2027-01-01
+
+### Added
+
+* The cluster server of infra can show the state of Gateway API objects on both sites: get, list and watch in the namespaces that it already reads.
+
+## v2.870.0 - 2027-01-01
+
+### Changed
+
+* The restore test of the household shares is off the list again: all three passed on 2026-12-31
+
+## v2.869.0 - 2027-01-01
+
+### Changed
+
+* ski-elevation: one run of the elevation try, on 2 January at 03:07 UTC
+
+## v2.868.0 - 2027-01-01
+
+### Added
+
+* The CRDs of the Gateway API v1.6.1 (standard channel) and of Envoy Gateway v1.10.1 on both sites, as two HelmReleases from the published charts, pinned by digest. No uninstall, rollback or upgrade of them deletes a CRD.
+* A namespace of its own has a suspended job that will measure one public elevation tile against known survey marks, for the ski planner. It can reach the store of the tile and nothing else. It waits for a release of the app, and the app uses nothing of it.
+
+## v2.867.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the live site and its collector run release 0.34.0
+
+## v2.866.0 - 2027-01-01
+
+### Changed
+
+* ski-dev: the dev site runs release 0.34.0 of the ski planner
+
 ## v2.865.0 - 2027-01-01
 
 ### Removed

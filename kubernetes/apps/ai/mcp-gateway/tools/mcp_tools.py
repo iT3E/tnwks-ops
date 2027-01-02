@@ -45,8 +45,7 @@ KEEP = [
 DROP = ["delete_*", "bulk_*", "trigger_*", "*export*", "*attachment*",
         "create_rule*", "update_rule*"]
 # The list of the rule: `mcp.tool.name in [ ... ]`, the only such list in
-# the route finance. The route finance-vault has a list of its own, of the
-# tools of the vault server, which this script does not write.
+# the route finance.
 RULE_LIST = re.compile(r"(mcp\.tool\.name in \[)(.*?)(\])", re.DOTALL)
 FINANCE_ROUTE = re.compile(r"(?ms)^  - name: finance\n.*?(?=^  - name: |\Z)")
 

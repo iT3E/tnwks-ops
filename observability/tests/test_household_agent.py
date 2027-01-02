@@ -83,15 +83,13 @@ SERVERS = {
 PREFIX = {"coordinator": "coord_", "finance": "fin_", "health": "health_"}
 KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "health": "MCP_KEY_HEALTH"}
 # The clients of the MCP gateway for the household (section 4.1.1), and the
-# routes each may be on. No server entry of the household calls the two vault
-# routes since the switch of effort 0017; they stay for a way back, until the
-# vault servers are retired (WS10).
+# routes each may be on.
 CLIENT_ROUTES = {
-    "coordinator": {"coordinator-vault", "household-hass", "household-hass-ask",
+    "coordinator": {"household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar",
                     # The Mealie route (effort 0021).
                     "household-mealie"},
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    "household-finance": {"finance", "household-browser"},
     "health": {"household-browser"},
 }
 

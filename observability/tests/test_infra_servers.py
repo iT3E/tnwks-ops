@@ -21,7 +21,8 @@ of infra to its folder of main, so a change of one without the other fails:
   ai, security, photo-archive and agents-main at site 2, the list of the namespaces, and
   nothing else (OQ-023 of effort 0007), and the cluster server of infra
   the read of ciliumnetworkpolicies in the same namespaces, with no read
-  of ciliumclusterwidenetworkpolicies;
+  of ciliumclusterwidenetworkpolicies, and the read of the Gateway API
+  objects in the same namespaces, and of the cluster-scoped gatewayclasses;
 - in ai the read accounts have the role view, and the cluster server the
   read of ciliumnetworkpolicies, from ai-read.yaml (owner decision
   2026-12-04), not from rbac.yaml, so the patch right does not follow;
@@ -249,6 +250,82 @@ def test_the_cluster_server_reads_cilium_policies_where_it_has_view(folder):
     assert "./cilium-policies.yaml" in kustomization["resources"]
 
 
+# The kinds of gateway-api.yaml that live in a namespace.
+GATEWAY_API_RULES = [
+    {"apiGroups": ["gateway.networking.k8s.io"],
+     "resources": ["backendtlspolicies", "gateways", "httproutes", "referencegrants"],
+     "verbs": ["get", "list", "watch"]},
+    {"apiGroups": ["gateway.envoyproxy.io"],
+     "resources": ["backendtrafficpolicies", "clienttrafficpolicies", "envoyextensionpolicies", "envoyproxies",
+                   "httproutefilters", "securitypolicies"],
+     "verbs": ["get", "list", "watch"]},
+]
+
+
+def check_gateway_api_read(folder: str, docs: list[dict]) -> None:
+    no_read, _, accounts, _ = READ_ACCESS[folder]
+    suffix = "-site2" if folder.startswith("site2/") else ""
+    role, classes = f"agents-infra-read-gateway-api{suffix}", f"agents-infra-read-gatewayclasses{suffix}"
+    view = [d for d in yaml.safe_load_all((INFRA / folder / "app/rbac.yaml").read_text()) if d]
+    view_namespaces = sorted(d["metadata"]["namespace"] for d in view if d["kind"] == "RoleBinding")
+    assert {d["kind"] for d in docs} == {"ClusterRole", "ClusterRoleBinding", "RoleBinding"}
+    # The metadata is the name only: a label could add the rules to the role view.
+    assert [(d["metadata"], d["rules"]) for d in docs if d["kind"] == "ClusterRole"] == [
+        ({"name": role}, GATEWAY_API_RULES),
+        ({"name": classes}, [{"apiGroups": ["gateway.networking.k8s.io"], "resources": ["gatewayclasses"],
+                              "verbs": ["get", "list", "watch"]}])]
+    assert not any("aggregationRule" in d for d in docs)
+    bindings = [d for d in docs if d["kind"] == "RoleBinding"]
+    bound = sorted(b["metadata"]["namespace"] for b in bindings)
+    assert bound == view_namespaces
+    assert not set(bound) & no_read
+    (cluster_wide,) = [d for d in docs if d["kind"] == "ClusterRoleBinding"]
+    (cluster_server,) = [a for a in accounts if a.startswith("cluster-mcp")]
+    for b, name in [*((b, role) for b in bindings), (cluster_wide, classes)]:
+        assert b["metadata"]["name"] == name
+        assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": name}
+        assert b["subjects"] == [{"kind": "ServiceAccount", "name": cluster_server, "namespace": "agents-infra"}]
+
+
+def gateway_api_read(folder: str) -> list[dict]:
+    return [d for d in yaml.safe_load_all((INFRA / folder / "app/gateway-api.yaml").read_text()) if d]
+
+
+@pytest.mark.parametrize("folder", READ_ACCESS)
+def test_the_cluster_server_reads_gateway_api_objects_where_it_has_view(folder):
+    """The read of the Gateway API objects (gateway-api.yaml): the cluster
+    server only, in exactly the namespaces of its role view, with no write
+    and no wildcard. Only gatewayclasses, which is cluster scoped, has a
+    cluster-wide binding."""
+    check_gateway_api_read(folder, gateway_api_read(folder))
+    kustomization = yaml.safe_load((INFRA / folder / "app/kustomization.yaml").read_text())
+    assert "./gateway-api.yaml" in kustomization["resources"]
+
+
+def first(docs: list[dict], kind: str) -> dict:
+    return next(d for d in docs if d["kind"] == kind)
+
+
+@pytest.mark.parametrize("fault", [
+    lambda docs: first(docs, "ClusterRole")["rules"][0]["verbs"].append("patch"),
+    lambda docs: first(docs, "ClusterRole")["rules"][1].update(resources=["*"]),
+    lambda docs: first(docs, "ClusterRole")["metadata"].update(
+        labels={"rbac.authorization.k8s.io/aggregate-to-view": "true"}),
+    lambda docs: first(docs, "ClusterRoleBinding")["roleRef"].update(name=docs[0]["metadata"]["name"]),
+    lambda docs: first(docs, "RoleBinding")["metadata"].update(namespace="ai"),
+    lambda docs: docs.remove(first(docs, "RoleBinding")),
+    lambda docs: first(docs, "RoleBinding")["subjects"].append(
+        {"kind": "ServiceAccount", "name": "flux-mcp", "namespace": "agents-infra"}),
+], ids=["a write verb", "each resource", "in the role view", "cluster-wide", "a namespace that is left out",
+        "a namespace less", "the Flux server too"])
+@pytest.mark.parametrize("folder", READ_ACCESS)
+def test_the_gateway_api_check_finds_a_fault(folder, fault):
+    docs = gateway_api_read(folder)
+    fault(docs)
+    with pytest.raises(AssertionError):
+        check_gateway_api_read(folder, docs)
+
+
 # The API group of the Cilium kinds, and the wildcard group.
 CILIUM_GROUPS = frozenset({"cilium.io", "*"})
 
@@ -268,7 +345,7 @@ def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
     own = {INFRA / f / "app" / name for f in READ_ACCESS
-           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-read.yaml",
+           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "gateway-api.yaml", "ai-read.yaml",
                         "household-read.yaml", "sandboxes.yaml", "lab-read.yaml",
                         "security-read.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):

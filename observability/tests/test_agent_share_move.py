@@ -328,10 +328,29 @@ def test_the_gateway_runs_both_steps_after_prepare_and_before_openclaw():
         mounts = {m["name"]: m for m in init(name)["volumeMounts"]}
         assert mounts["workspace-share"]["mountPath"] == "/share" and not mounts["workspace-share"].get("readOnly")
     env = env_of(init("copy-in"))
-    assert env["VAULT"] == "/vault" and env["WORKSPACE"] == WORKSPACE_DIR
+    assert env["WORKSPACE"] == WORKSPACE_DIR
     assert config()["agents"]["entries"]["infra"]["workspace"] == WORKSPACE_DIR
     mounts = {m["name"]: m for m in init("copy-in")["volumeMounts"]}
-    assert mounts["state"]["readOnly"] is True and mounts["vault"]["readOnly"] is True
+    assert mounts["state"]["readOnly"] is True
+    # The old vault is not mounted since the end of the vault servers (WS10).
+    assert "VAULT" not in env and "vault" not in mounts
+
+
+def test_copy_in_with_no_old_vault_skips_a_moved_share_and_fails_on_an_empty_one(tmp_path):
+    """The step as the gateway runs it now, with no VAULT: a share with the
+    marker passes, and one with no marker stops the start and gets nothing."""
+    rig = Rig(tmp_path)
+    fill(rig)
+    del rig.env["VAULT"]
+    result = rig.run("share-move.sh", "copy-in")
+    assert result.returncode != 0
+    assert "VAULT" in result.stderr
+    assert list(rig.share.iterdir()) == []
+    (rig.share / ".tnwks-workspace-moved").write_text("")
+    result = rig.run("share-move.sh", "copy-in")
+    assert result.returncode == 0, result.stderr
+    assert "result=skipped reason=marker" in result.stdout
+    assert [p.name for p in rig.share.iterdir()] == [".tnwks-workspace-moved"]
 
 
 def test_the_reset_step_uses_the_openshell_entry_of_the_config():

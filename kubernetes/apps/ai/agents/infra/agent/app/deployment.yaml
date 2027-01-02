@@ -7,7 +7,7 @@
 # MCP gateway on an infra-* route with the keys of this agent (MCP_KEY_INFRA,
 # and MCP_HOST_KEY for the host approval plugin). Web fetch through the
 # fetch proxy of this trust domain (../../fetch-proxy); web search through
-# the Brave plugin with the key of agent-search-secret, no browser, no vault and no scheduled job. Each command it runs goes to a sandbox of
+# the Brave plugin with the key of agent-search-secret, no browser and no scheduled job. Each command it runs goes to a sandbox of
 # this trust domain; each model call goes to the model gateway with the key
 # of this trust domain, from the auth profile of the agent (the auth-keys
 # step), not from the config.
@@ -286,9 +286,10 @@ spec:
             - name: user-config
               mountPath: /home/node/.config
         # The move of infra onto its share (effort 0017, phase 3, R16 of the
-        # owner; scripts/share-move.sh). copy-in merges the notes of the vault
-        # and the workspace of the state into the share and writes the
-        # OpenShell sentinel; sandbox-reset deletes the sandbox of infra and
+        # owner; scripts/share-move.sh). copy-in merged the notes of the vault
+        # and the workspace of the state into the share and wrote the
+        # OpenShell sentinel. The old vault is not mounted any more (WS10), so
+        # with no marker copy-in now fails before it copies; sandbox-reset deletes the sandbox of infra and
         # creates it again (scripts/sandbox-reset.sh reset), so the new
         # sandbox pod gets the share (agents/admission) and OpenClaw does not
         # seed it. Both skip when the marker of the move is on the share, so
@@ -305,8 +306,6 @@ spec:
               value: /share
             - name: EXPORT
               value: 10.5.0.3:/agents-infra
-            - name: VAULT
-              value: /vault
             - name: WORKSPACE
               value: /home/node/data/state/workspace-infra
           securityContext: *containerSecurity
@@ -314,9 +313,6 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /home/node/data
-              readOnly: true
-            - name: vault
-              mountPath: /vault
               readOnly: true
             - name: workspace-share
               mountPath: /share
@@ -400,13 +396,6 @@ spec:
             # the gateway write the same tree. NFS, hard.
             - name: workspace-share
               mountPath: /home/node/data/state/workspace-infra
-            # The share of infra, read only (../../vault-share), at its root
-            # (no subPath): the index reads it, and memory_get. The path is
-            # the one of the vault server, so a path from a search works in
-            # a vault tool call.
-            - name: vault
-              mountPath: /vault
-              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -530,13 +519,6 @@ spec:
             # the gateway write the same tree. NFS, hard.
             - name: workspace-share
               mountPath: /home/node/data/state/workspace-infra
-            # The share of infra, read only (../../vault-share), at its root
-            # (no subPath): the index reads it, and memory_get. The path is
-            # the one of the vault server, so a path from a search works in
-            # a vault tool call.
-            - name: vault
-              mountPath: /vault
-              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -817,9 +799,6 @@ spec:
               mountPath: /home/node/data
             - name: workspace-share
               mountPath: /home/node/data/state/workspace-infra
-            - name: vault
-              mountPath: /vault
-              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -934,13 +913,6 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: agent-state
-        # The share of infra, read only on the claim and on each mount, with
-        # the soft mount of its volume: a read fails about 30 s after the NFS
-        # server stops, and the chat goes on.
-        - name: vault
-          persistentVolumeClaim:
-            claimName: vault-ro
-            readOnly: true
         - name: workspace-share
           persistentVolumeClaim:
             claimName: workspace-share

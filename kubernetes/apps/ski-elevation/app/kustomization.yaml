@@ -1,0 +1,17 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ski-elevation
+resources:
+  - ./cronjob.yaml
+configMapGenerator:
+  - name: ski-elevation-try
+    files:
+      - ./scripts/fetch.py
+      - ./scripts/convert.sh
+      - ./scripts/measure.py
+      - ./scripts/marks.csv
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
