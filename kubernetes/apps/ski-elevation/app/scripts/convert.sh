@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turn the tile from degrees into UTM metres, and read the heights at the survey
-# marks. It prints no miss: measure.py picks the marks first.
+# marks. It prints no miss: spots.py picks the marks first.
 set -eu
 
 tile=/work/tile.tif
@@ -22,9 +22,10 @@ else
 fi
 # -s_srs: the tile says only "NAD 83". That this is the version of 2011 is our
 # assumption (docs/apps/ski-elevation.md).
+# The line of docs/spot-ground.md in tnwks-ski-planner, with -q and the zone of this tile. The step
+# sets GDAL_CACHEMAX, which changes the memory and not the result.
 timed gdalwarp -q -s_srs "$SOURCE_CRS" -t_srs "$TARGET_CRS" -tr 10 10 -tap \
-  -r bilinear -ot Float32 -dstnodata -9999 -wm 64 --config GDAL_CACHEMAX 64 \
-  -co TILED=YES -co COMPRESS=DEFLATE -co PREDICTOR=3 -co BIGTIFF=IF_SAFER \
+  -r bilinear -co COMPRESS=DEFLATE -co TILED=YES \
   "$tile" "$utm"
 
 awk -F, '!/^#/ && $1 != "pid" { print $2, $3 }' /scripts/marks.csv > lon_lat

@@ -1,14 +1,24 @@
-"""The one try with an elevation tile for the ski planner (docs/apps/ski-elevation.md).
+"""The try with an elevation tile for the ski planner (docs/apps/ski-elevation.md).
 
 - It is suspended. The pull request that starts it changes this test too.
-- Its pod reaches one host, and no other pod of the namespace reaches anything.
+- Its pod reaches four hosts, and no other pod of the namespace reaches anything.
+- The places are invented, and a fault of the trees does not take the ground or a secret with it.
 - The rule for the marks was decided before any miss was known, so a change of it is seen here.
 - The limit that it tests, and what is a pass, were decided before any miss of this tile was known.
 """
 
+import base64
 import csv
+import hashlib
+import io
+import json
+import lzma
+import random
+import re
 import sys
-from importlib.util import module_from_spec, spec_from_file_location
+import tarfile
+import zlib
+from importlib.util import find_spec, module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +28,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TRY = ROOT / "kubernetes/apps/ski-elevation"
 NAME = "ski-elevation-try"
-HOST = "prd-tnm.s3.amazonaws.com"
+HOSTS = [
+    "prd-tnm.s3.amazonaws.com",
+    "planetarycomputer.microsoft.com",
+    "naipeuwest.blob.core.windows.net",
+    "files.pythonhosted.org",
+]
+# The commit of tnwks-ski-planner that the image and the tool for the trees are of, and the name that
+# git gives the tool there: git rev-parse COMMIT:tools/tree_cover.py
+COMMIT = "241aa5da25efb14937257258ad12aa3fa1c5d5ba"
+TREE_TOOL = "36ba7ad421942c4482a1c5a94a1c1e9122ab8729"
 SOUTH_WEST, SOUTH_EAST, NORTH_WEST, NORTH_EAST = (9.2, -19.8), (9.2, -19.2), (9.8, -19.8), (9.8, -19.2)
 
 
@@ -49,7 +68,7 @@ def test_the_log_stays_and_the_code_is_kept(monkeypatch, capsys, code):
     (step,) = spec["template"]["spec"]["containers"]
     assert step["command"] == ["python3", "/scripts/stay.py"]
     (maps,) = [m for k in objects("Kustomization") for m in k.get("configMapGenerator", ())]
-    assert {"./scripts/measure.py", "./scripts/stay.py"} <= set(maps["files"])
+    assert {Path(f).name for f in maps["files"]} == {p.name for p in (TRY / "app/scripts").glob("*.*")}
     source = spec_from_file_location("ski_elevation_stay", TRY / "app/scripts/stay.py")
     stay = module_from_spec(source)
     source.loader.exec_module(stay)
@@ -58,12 +77,12 @@ def test_the_log_stays_and_the_code_is_kept(monkeypatch, capsys, code):
     monkeypatch.setattr(stay.signal, "pthread_sigmask", lambda *_: did.append("hears"))
     monkeypatch.setattr(stay.signal, "sigtimedwait", lambda _, seconds: did.append(seconds))
     assert stay.main() == code
-    assert did == [["/scripts/measure.py"], "hears", 3 * 3600]
-    assert capsys.readouterr().out.startswith(f"END measure.py ended with code {code}.")
+    assert did == [["/scripts/spots.py"], "hears", 3 * 3600]
+    assert capsys.readouterr().out.startswith(f"END spots.py ended with code {code}.")
     assert spec["activeDeadlineSeconds"] == 3600 + stay.STAY_S
 
 
-def test_it_reaches_one_host():
+def test_it_reaches_these_hosts_only():
     """Rules add up, so one more policy here could open the namespace."""
     (job,) = objects("CronJob")
     labels = job["spec"]["jobTemplate"]["spec"]["template"]["metadata"]["labels"]
@@ -85,12 +104,12 @@ def test_it_reaches_one_host():
                         "toPorts": [
                             {
                                 "ports": [{"port": "53", "protocol": "ANY"}],
-                                "rules": {"dns": [{"matchName": HOST}]},
+                                "rules": {"dns": [{"matchName": host} for host in HOSTS]},
                             }
                         ],
                     },
                     {
-                        "toFQDNs": [{"matchName": HOST}],
+                        "toFQDNs": [{"matchName": host} for host in HOSTS],
                         "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}],
                     },
                 ],
@@ -114,7 +133,7 @@ def test_the_namespace_has_room_for_this_job_only():
             "requests.cpu": "100m",
             "requests.memory": "256Mi",
             "limits.cpu": "1",
-            "limits.memory": "1Gi",
+            "limits.memory": "2Gi",
             "count/cronjobs.batch": "1",
             **dict.fromkeys((*none, "persistentvolumeclaims", "secrets", "services"), "0"),
         }
@@ -128,7 +147,7 @@ def test_the_tile_the_zone_and_the_marks_fit_together():
     fetch, convert = pod["initContainers"]
     (step,) = pod["containers"]
     assert step["env"] == fetch["env"]
-    assert {c["resources"]["limits"]["memory"] for c in (fetch, convert, step)} == {"1Gi"}
+    assert {c["resources"]["limits"]["memory"] for c in (fetch, convert, step)} == {"2Gi"}
     env = {e["name"]: e["value"] for e in (*fetch["env"], *convert["env"])}
     corner = env["TILE_URL"].rsplit("/", 1)[1].split("_")[2]
     north, west = int(corner[1:3]), -int(corner[4:])
@@ -139,6 +158,202 @@ def test_the_tile_the_zone_and_the_marks_fit_together():
     marks = list(csv.DictReader(line for line in lines if not line.startswith("#")))
     assert len({m["pid"] for m in marks}) == len(marks) == 114
     assert all(north - 1 <= float(m["lat"]) <= north and west <= float(m["lon"]) <= west + 1 for m in marks)
+
+
+def test_the_code_is_of_one_commit():
+    (job,) = objects("CronJob")
+    pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    images = {c["image"] for c in (*pod["initContainers"], *pod["containers"]) if "ski-planner" in c["image"]}
+    (image,) = images
+    assert re.fullmatch(rf"ghcr\.io/it3e/tnwks-ski-planner:preview-{COMMIT}@sha256:[0-9a-f]{{64}}", image)
+    body = (TRY / "app/scripts/tree_cover.py").read_bytes()
+    assert hashlib.sha1(b"blob %d\0" % len(body) + body, usedforsecurity=False).hexdigest() == TREE_TOOL
+
+
+def test_the_libraries_come_from_one_host_with_their_hash():
+    lines = (TRY / "app/scripts/libraries.txt").read_text().splitlines()
+    files = [line for line in lines if not line.startswith("#")]
+    wanted = {"affine", "attrs", "certifi", "click", "numpy", "pillow", "pyparsing", "rasterio"}
+    assert {line.rsplit("/", 1)[1].split("-")[0] for line in files} == wanted
+    for line in files:
+        assert re.fullmatch(r"https://files\.pythonhosted\.org/packages/\S+\.whl --hash=sha256:[0-9a-f]{64}", line)
+
+
+def test_the_places_are_invented_and_on_the_tile():
+    """This repository is public. No real place of the planner may be here."""
+    places = json.loads((TRY / "app/scripts/places.json").read_text())["places"]
+    assert [p["id"] for p in places] == ["small", "middle", "large"]
+    for place in places:
+        points = [(place["lon"], place["lat"])]
+        assert place["name"].startswith("Invented ")
+        for route in place["routes"]:
+            assert route["name"].startswith("Invented ") and route["trailhead"] is None
+            assert {s["url"] for s in route["sources"]} == {"https://example.org/"}
+            assert "sketch" not in route.get("line", {})  # so it is one
+            points += [p for way in route.get("line", {}).values() for p in way]
+        assert all(-107.9 < lon < -107.1 and 37.1 < lat < 37.9 for lon, lat in points)
+
+
+@pytest.fixture
+def spots(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(TRY / "app/scripts")
+    monkeypatch.delitem(sys.modules, "measure", raising=False)
+    spec = spec_from_file_location("ski_elevation_spots", TRY / "app/scripts/spots.py")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "WORK", tmp_path)
+    monkeypatch.setattr(module, "SCRIPTS", TRY / "app/scripts")
+    return module
+
+
+def unpacked(lines):
+    """The files that come out of the log, as somebody who reads it puts them together."""
+    (head,) = [line for line in lines if line.startswith("EXPORT ")]
+    parts = [line.split() for line in lines if line.startswith("PART ")]
+    assert [int(p[1]) for p in parts] == list(range(1, len(parts) + 1))
+    assert all(f"{zlib.crc32(p[3].encode()):08x}" == p[2] for p in parts)
+    body = base64.b64decode("".join(p[3] for p in parts))
+    assert hashlib.sha256(body).hexdigest() == head.split()[-1]
+    with tarfile.open(fileobj=io.BytesIO(lzma.decompress(body))) as tar:
+        return {m.name: tar.extractfile(m).read() for m in tar}
+
+
+@pytest.fixture
+def job(spots, monkeypatch, capsys):
+    """The job with made-up steps. broken: the tree tool ends well, and the command refuses its file.
+    sizes: of the ground and of the trees of each place, in bytes that do not pack."""
+
+    def start(libraries=True, broken=(), no_ground=(), sizes=None):
+        sizes = {"small": (900, 300), "middle": (900, 300), "large": (900, 300)} | (sizes or {})
+
+        def tool(what, name, *rest, **env):
+            if name.endswith(".py"):
+                about = {"share_under_trees": 0.25, "photo_year": "2020"}
+                (spots.WORK / f"trees/{rest[0]}.trees.json").write_text(json.dumps(about))
+                return True, ""
+            place, wants = rest[-1], "--trees" in rest
+            assert not wants or (spots.WORK / "trees").is_dir()
+            folder = Path(rest[rest.index("--out") + 1])
+            folder.mkdir(exist_ok=True)
+            if place in no_ground or (wants and place in broken):
+                return False, ""
+            has = wants and (spots.WORK / f"trees/{place}.trees.json").exists()
+            size = sizes[place][0] + sizes[place][1] * has
+            (folder / f"{place}.bin").write_bytes(random.Random(place).randbytes(size))
+            (folder / f"{place}.json").write_text(json.dumps({"trees": {"cell": 5} if has else None}))
+            return True, f"{place}: 1 MB\nother\n"
+
+        monkeypatch.setattr(spots, "prepare", lambda: True)
+        monkeypatch.setattr(spots, "libraries", lambda: libraries)
+        monkeypatch.setattr(spots, "tool", tool)
+        code = spots.main()
+        text = capsys.readouterr().out
+        (result,) = [line for line in text.splitlines() if line.startswith("RESULT ")]
+        files = unpacked(text.splitlines())
+        # What RESULT counts is what somebody finds in the files.
+        about = {n[:-5]: json.loads(b) for n, b in files.items() if n.endswith(".json") and n != "index.json"}
+        assert json.loads(files["index.json"]) == sorted(about)
+        wooded = sum(a["trees"] is not None for a in about.values())
+        assert result.startswith(f"RESULT in the files: ground {len(about)} of 3, trees {wooded} of 3")
+        return code, result.partition("trees ")[2], files, text
+
+    return start
+
+
+ALL = ("small", "middle", "large")
+
+
+def test_all_places_come_out_of_the_log(spots, job):
+    code, said, files, _ = job()
+    assert (code, said) == (0, "3 of 3")
+    assert {n: b for n, b in files.items() if n != "index.json"} == {
+        p.name: p.read_bytes() for p in (spots.WORK / "land").iterdir()
+    }
+
+
+def test_trees_that_are_not_in_the_files_do_not_count(job):
+    """The tree tool ends well each time, and the command does not take what it made."""
+    code, said, files, _ = job(broken=ALL)
+    assert (code, said) == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+    assert {f"{name}.bin" for name in ALL} <= set(files)
+    # One broken file takes the trees of its own place only.
+    code, said, files, _ = job(broken=("middle",))
+    assert (code, said) == (1, "2 of 3; middle: no trees")
+    assert (len(files["small.bin"]), len(files["middle.bin"])) == (1200, 900)
+
+
+def test_the_ground_comes_out_also_with_no_libraries(job):
+    assert job(libraries=False)[:2] == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+
+
+def test_a_place_with_no_ground(job):
+    code, said, files, _ = job(no_ground=("small",))
+    assert (code, said) == (1, "2 of 3; small: no ground")
+    assert "small.bin" not in files
+
+
+@pytest.mark.parametrize(
+    ("middle", "said"),
+    [
+        ((400_000, 250_000), "2 of 3; middle: no trees, the log is full"),
+        ((690_000, 10_000), "2 of 3; middle: left out, the log is full"),
+    ],
+)
+def test_the_whole_log_stays_under_1_mb(job, middle, said):
+    """The trees go first and then the place, and the places behind it still come."""
+    code, found, files, text = job(sizes={"small": (60_000, 10_000), "middle": middle})
+    assert (code, found) == (1, said)
+    assert "large.bin" in files and ("middle.bin" in files) == ("no trees" in said)
+    lines = text.splitlines()
+    # The cluster writes the time and the stream before each line.
+    assert len(text) + len(lines) * len("2027-01-02T00:00:00.000000000Z stdout F ") < 980_000
+    assert max(map(len, lines)) < 3100
+
+
+def test_the_log_is_used_and_not_cut_too_early(job):
+    assert job(sizes={"middle": (400_000, 250_000)})[1] == "3 of 3"
+
+
+PIP = {
+    "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.\n  a from https://x.invalid/a": "wrong hash",
+    "  ERROR: HTTP error 404 while getting https://x.invalid/a.whl?sig=abc": "not found",
+    "ERROR: HTTP error 503 while getting https://x.invalid/a.whl?sig=abc": "the host says 503",
+    "error: connection-failed\n\n× Failed to connect to x.invalid while fetching https://x.invalid/a\n\nhint: Are you": "no connection",
+    "ERROR: a-1.0-cp39-cp39-win32.whl is not a supported wheel on this platform.": "not for this Python",
+    "ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device": "the disk is full",
+    "ERROR: Exception:\nTimeoutError: https://x.invalid/a?sig=abc timed out": "no answer in time",
+    "ERROR: what nobody knows at https://x.invalid/a?sig=abc": "an other fault of pip",
+}
+
+
+@pytest.mark.parametrize(("said", "kind"), PIP.items())
+def test_a_failed_library_says_why(spots, said, kind):
+    out = "Collecting first==1.0 (from -r x)\nCollecting numpy==2.6.0 (from -r https://x.invalid/?sig=abc)\n"
+    command = ["-m", "pip", "install"]
+    assert spots.why(1, command, out, said) == f"{kind}, at numpy"
+    assert spots.why(1, command, "", said) == kind
+    assert spots.why("time", command, out, said) == "more than 600 s"
+
+
+@pytest.mark.skipif(find_spec("pip") is None, reason="this Python has no pip")
+def test_a_wrong_hash_and_a_host_that_is_not_there(spots, monkeypatch, capsys, tmp_path):
+    """The real pip of this machine, with no network."""
+    wheel = tmp_path / "made_up-1.0-py3-none-any.whl"
+    wheel.write_text("x")
+    monkeypatch.setattr(spots, "SCRIPTS", tmp_path)
+    monkeypatch.setenv("PIP_RETRIES", "0")
+    for address, kind in ((wheel.as_uri(), "wrong hash"), ("http://127.0.0.1:9/made_up-1.0-py3-none-any.whl", "no connection")):
+        (tmp_path / "libraries.txt").write_text(f"{address} --hash=sha256:{64 * '0'}\n")
+        assert spots.libraries() is False
+        assert re.search(rf"^  why: {kind}(, at made[-_]up)?$", capsys.readouterr().out, re.MULTILINE)
+
+
+def test_a_fault_of_a_step_shows_its_kind_and_no_address(spots, capsys):
+    code = "raise OSError('https://host.invalid/a.tif?sig=not-for-the-log')"
+    assert spots.run("trees", ["-c", code]) == (False, "")
+    said = capsys.readouterr().out
+    assert "why: OSError\n" in said
+    assert "sig=" not in said and "host.invalid" not in said
 
 
 @pytest.fixture

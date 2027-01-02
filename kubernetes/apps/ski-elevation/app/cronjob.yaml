@@ -1,9 +1,10 @@
 ---
-# One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
-# known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
+# One elevation tile of the USGS, from degrees to UTM metres, and the 3D ground of three
+# invented places on it (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended, after its runs on 2 January 2027. The schedule has no year, so it must stay
-# suspended. The image of the app must be a release with tnwks-ski-planner PR 55, as this one is.
+# It is suspended. The schedule has no year, so it must stay suspended but for the day of a run.
+# The image of the app is no release: it is the preview image of one commit of tnwks-ski-planner
+# PR 74. scripts/tree_cover.py is of the same commit, because no image has that folder.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -48,7 +49,7 @@ spec:
                 value: "1"
           initContainers:
             - name: fetch
-              image: ghcr.io/it3e/tnwks-ski-planner:0.44.0@sha256:7d99c8a8a2305f271d788a8dfbbf85dea4cbe0fdcd557c96cf5e09d5cf181700
+              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
               command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
               env: &tile
                 # A dated file, so it stays the same. The size and the ETag are of its store.
@@ -64,8 +65,8 @@ spec:
                   memory: 256Mi
                 limits:
                   cpu: "1"
-                  # The GDAL program alone takes 0.2 GiB. The rest is file cache.
-                  memory: 1Gi
+                  # The trees need most of it: about 1 GiB, computed and not measured.
+                  memory: 2Gi
               securityContext: &closed
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -90,19 +91,21 @@ spec:
                   value: EPSG:6342
                 - name: HOME
                   value: /tmp
+                - name: GDAL_CACHEMAX
+                  value: "64"
               resources: *room
               securityContext: *closed
               volumeMounts: *mounts
           containers:
-            - name: measure
-              image: ghcr.io/it3e/tnwks-ski-planner:0.44.0@sha256:7d99c8a8a2305f271d788a8dfbbf85dea4cbe0fdcd557c96cf5e09d5cf181700
+            - name: spots
+              image: ghcr.io/it3e/tnwks-ski-planner:preview-241aa5da25efb14937257258ad12aa3fa1c5d5ba@sha256:2d2ce6ba59292903fdf97dad064dfdd180ec86116ec63fc2093337a2ce770936
               command: ["python3", "/scripts/stay.py"]
               env: *tile
               resources: *room
               securityContext: *closed
               volumeMounts: *mounts
           volumes:
-            # The tile has 0.43 GB.
+            # The tile has 0.43 GB, and the libraries for the trees 0.2 GB.
             - name: work
               emptyDir:
                 sizeLimit: 2Gi

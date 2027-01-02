@@ -1,0 +1,10 @@
+# What tools/tree_cover.py of tnwks-ski-planner needs, for Python 3.13 on x86-64. Only these files,
+# from one host, each with its SHA-256.
+https://files.pythonhosted.org/packages/d1/ef/681c3b3a97c9e38035b5f8f36115958568d8be18352fa2c9952c9e88f4a8/rasterio-1.5.2-cp313-cp313-manylinux_2_28_x86_64.whl --hash=sha256:0960136cc538be29e346ce3697606eb5a6ba545a1e616cb1ccf7be5581acd897
+https://files.pythonhosted.org/packages/d5/7c/4ffcbb7484c0cfb386841ae4d40a63d3ac9dfd07c75f5ca3be5015306bcd/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl --hash=sha256:c2fe2145d9a085719ec26fd7186ff97067721dd0ef691d3223a55a538203f2c6
+https://files.pythonhosted.org/packages/36/58/2c4255cc23760a45f76ab61c8b32f44017e14a30ec2ba61f8d8db475a6d4/pillow-13.1.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl --hash=sha256:1c15209a9b4597e39a83f3a125ffc84cb093b616e34ecd219cd42a37b250e626
+https://files.pythonhosted.org/packages/3d/87/e62f55c956b583380e7d2a71705dfd431ee32dd1689d50491ba0c610fc11/affine-3.0.1-py3-none-any.whl --hash=sha256:0c5df9d4cdabf2bfc9baa0bd4f988783ba3bc85374cf3829d85fed2746a341f0
+https://files.pythonhosted.org/packages/92/bc/6d77147126e7a81d55e070bd81afc89fdfaf515864afa20c1c63c4b9188b/attrs-26.2.0-py3-none-any.whl --hash=sha256:1c211357e83fe5bbc7688e8e60d40a0a5484dabf4168f03be4fe53bc2461414e
+https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl --hash=sha256:940f90089b8c6f2bbd0fa6e93a66634289853a5bc1453e9f9b88ae53859a2553
+https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl --hash=sha256:63d23e734a4c63191d956c85a399291729141377c9af847dcd2b4b450e0b81cc
+https://files.pythonhosted.org/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl --hash=sha256:63e3aa96000e8ef1e993ec5b54aaa63b389b6db12d1a7d7c1dac660a7dfdb504
