@@ -22,7 +22,7 @@ In runs 1 to 3 the last step was `measure`, with `measure.py`. Run 4 takes only 
 | 3, 2 January 2027, 05:10 UTC | n38w108 | not known: the job completed, but its log was gone before anybody read it. It was to test the limit of 5 m again, with one more rule for the marks |
 | 3 once more, 2 January 2027, 06:40 UTC | n38w108 | the same file and the same rules, because nobody read the log of run 3. Pass on tile 3, after one open run and one added rule: with the limit of 5 m, the largest miss is 1.37 m of the 8 marks taken and 3.57 m of all 99 that fit, and a shift of 5 cells to each side is seen. No mark was on steep ground, so this says nothing on steep ground |
 
-| 4 | n38w108 | not started |
+| 4, 2 January 2027, 13:25 UTC | n38w108 | the 3D ground of 3 of 3 invented places: 0.18, 0.40 and 0.39 MB, 0.6 to 1.4 s and at most 45 MiB for each. The check of the file passed, with a largest miss of 1.37 m of the 8 marks taken. No trees: libraries.txt had the hashes of the metadata of the Python libraries and not of their files, so none was installed |
 
 The mark of 5.31 m in run 2 is a disk in the top of a concrete buttress of a building, 5 m above the
 ground. So neither the tile nor the change was wrong, and the rule for the marks was. The result of
@@ -103,7 +103,8 @@ is the one of run 3. This repository is public, so no real place of the planner 
 
 **The files come out through the log.** The last lines before END are `EXPORT` with a SHA-256, and then
 numbered lines: `PART`, number, CRC-32, and 3,000 characters or less. Each one fits a log reader that gives 4,000
-characters, and can be asked for by its number. All parts together are base64 of a `tar.xz`. The whole log stays
+characters, and can be asked for by its number. In run 4 that was not enough: a reader that sees only the
+last 256 KB of a log finds no part before that. All parts together are base64 of a `tar.xz`. The whole log stays
 under 1 MB. A place that does not fit comes out with no trees, and if that is still too much, not at all.
 `RESULT` counts what is in the files, and says for each place what is missing and why. With the whole log in one
 file:
