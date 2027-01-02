@@ -83,22 +83,30 @@ and the log says why.
 **The places, the lines and the names are invented** (`places.json`). The ground is real, and the tile
 is the one of run 3. This repository is public, so no real place of the planner goes in here.
 
-- **The list of the app takes points in two states only**, and the tile is in neither. So `spots.py`
-  sets these two numbers in its own process. Nothing in the app changes.
+- **The list of the app takes points in its own area only**, and the tile is outside it. So `spots.py`
+  sets an other area in its own process. Nothing in the app changes. **So a pass does not show that the
+  command takes this tile without that.** It shows the steps, the numbers and the files.
 - **The code is no release.** Each pull request of tnwks-ski-planner from an `agent/*` branch gets an
   image `preview-` with the full commit. The job takes the one of the commit in the test, by its digest. The
   tool for the trees is in no image, so `tree_cover.py` is a copy of it, and the test holds that it is
-  the file of that commit. For a later commit change four things: the tag with its digest, the copy,
+  the file of that commit. We found nothing that deletes the image of a merged or closed pull request, and the
+  one of an older merged one is still there. Look again before a run. For a later commit change four things: the tag with its digest, the copy,
   and the two numbers in the test.
-- **The trees can fail alone.** The ground is made before them. Each step has a limit of its own for
-  memory and time, so that a step that needs too much does not end the container with its log.
+- **The trees can fail alone.** The ground is made before them, and a place whose trees are broken
+  comes out with none. Each step has a limit of its own for memory and time, so that a step that needs
+  too much does not end the container with its log. If many steps come to their 10 minutes, the log stays less
+  than 3 hours.
+- **A step that fails says why, with no address:** for the libraries `wrong hash`, `not found`, `no connection`
+  and some more, with the name of the library.
 - **2 GiB of memory** are for the trees. About 1 GiB is computed from the size of the photo, and not
   measured.
 
 **The files come out through the log.** The last lines before END are `EXPORT` with a SHA-256, and then
 numbered lines: `PART`, number, CRC-32, and 3,000 characters or less. Each one fits a log reader that gives 4,000
-characters, and can be asked for by its number. All parts together are base64 of a `tar.xz`, with 1 MB at
-most. A place that makes it larger is left out. With the whole log in one file:
+characters, and can be asked for by its number. All parts together are base64 of a `tar.xz`. The whole log stays
+under 1 MB. A place that does not fit comes out with no trees, and if that is still too much, not at all.
+`RESULT` counts what is in the files, and says for each place what is missing and why. With the whole log in one
+file:
 
 ```sh
 grep -o 'PART [0-9]* .*' log | sort -u | awk '{ printf "%s", $4 }' | base64 -d > land.tar.xz

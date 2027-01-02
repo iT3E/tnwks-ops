@@ -18,7 +18,7 @@ import re
 import sys
 import tarfile
 import zlib
-from importlib.util import module_from_spec, spec_from_file_location
+from importlib.util import find_spec, module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -206,52 +206,146 @@ def spots(monkeypatch, tmp_path):
     return module
 
 
-@pytest.mark.parametrize(("trees", "fits"), [(True, True), (False, True), (True, False)])
-def test_the_ground_comes_out_of_the_log_also_when_the_trees_fail(spots, monkeypatch, capsys, trees, fits):
-    """fits: the command takes the trees. If not, the files with no trees come out."""
-    def tool(what, name, *rest, **env):
-        place, out = (str(rest[0]), "trees") if name.endswith(".py") else (rest[-1], None)
-        if out:
-            about = {"share_under_trees": 0.25, "photo_year": "2020"}
-            (spots.WORK / out / f"{place}.trees.json").write_text(json.dumps(about))
-            return True, ""
-        if "--trees" in rest:
-            assert Path(rest[rest.index("--trees") + 1]).is_dir()
-            if not fits:
-                return False, ""
-        folder = Path(rest[rest.index("--out") + 1])
-        folder.mkdir(exist_ok=True)
-        (folder / f"{place}.bin").write_bytes(place.encode() * 9000)
-        (folder / f"{place}.json").write_text("{}")
-        (folder / "index.json").write_text("{}")
-        return True, f"{place}: 1 MB\nother\n"
-
-    monkeypatch.setattr(spots, "prepare", lambda: True)
-    monkeypatch.setattr(spots, "libraries", lambda: trees)
-    monkeypatch.setattr(spots, "tool", tool)
-    assert spots.main() == (0 if trees and fits else 1)
-    lines = capsys.readouterr().out.splitlines()
-    assert f"RESULT ground 3 of 3, trees {3 * trees} of 3" in lines
-    (head,) = [line for line in lines if line.startswith("EXPORT small, middle, large: ")]
+def unpacked(lines):
+    """The files that come out of the log, as somebody who reads it puts them together."""
+    (head,) = [line for line in lines if line.startswith("EXPORT ")]
     parts = [line.split() for line in lines if line.startswith("PART ")]
     assert [int(p[1]) for p in parts] == list(range(1, len(parts) + 1))
     assert all(f"{zlib.crc32(p[3].encode()):08x}" == p[2] for p in parts)
     body = base64.b64decode("".join(p[3] for p in parts))
     assert hashlib.sha256(body).hexdigest() == head.split()[-1]
     with tarfile.open(fileobj=io.BytesIO(lzma.decompress(body))) as tar:
-        found = {m.name: tar.extractfile(m).read() for m in tar}
-    assert found == {p.name: p.read_bytes() for p in (spots.WORK / ("land" if fits else "bare")).iterdir()}
+        return {m.name: tar.extractfile(m).read() for m in tar}
 
 
-def test_a_line_of_the_log_fits_one_read(spots, capsys):
-    (spots.WORK / "land").mkdir()
-    (spots.WORK / "land/index.json").write_text("{}")
-    (spots.WORK / "land/a.bin").write_bytes(random.Random(1).randbytes(200_000))
-    (spots.WORK / "land/b.bin").write_bytes(random.Random(2).randbytes(spots.MOST_EXPORT))
-    spots.export("land", ["a", "b"])
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("EXPORT a: ")
+@pytest.fixture
+def job(spots, monkeypatch, capsys):
+    """The job with made-up steps. broken: the tree tool ends well, and the command refuses its file.
+    sizes: of the ground and of the trees of each place, in bytes that do not pack."""
+
+    def start(libraries=True, broken=(), no_ground=(), sizes=None):
+        sizes = {"small": (900, 300), "middle": (900, 300), "large": (900, 300)} | (sizes or {})
+
+        def tool(what, name, *rest, **env):
+            if name.endswith(".py"):
+                about = {"share_under_trees": 0.25, "photo_year": "2020"}
+                (spots.WORK / f"trees/{rest[0]}.trees.json").write_text(json.dumps(about))
+                return True, ""
+            place, wants = rest[-1], "--trees" in rest
+            assert not wants or (spots.WORK / "trees").is_dir()
+            folder = Path(rest[rest.index("--out") + 1])
+            folder.mkdir(exist_ok=True)
+            if place in no_ground or (wants and place in broken):
+                return False, ""
+            has = wants and (spots.WORK / f"trees/{place}.trees.json").exists()
+            size = sizes[place][0] + sizes[place][1] * has
+            (folder / f"{place}.bin").write_bytes(random.Random(place).randbytes(size))
+            (folder / f"{place}.json").write_text(json.dumps({"trees": {"cell": 5} if has else None}))
+            return True, f"{place}: 1 MB\nother\n"
+
+        monkeypatch.setattr(spots, "prepare", lambda: True)
+        monkeypatch.setattr(spots, "libraries", lambda: libraries)
+        monkeypatch.setattr(spots, "tool", tool)
+        code = spots.main()
+        text = capsys.readouterr().out
+        (result,) = [line for line in text.splitlines() if line.startswith("RESULT ")]
+        files = unpacked(text.splitlines())
+        # What RESULT counts is what somebody finds in the files.
+        about = {n[:-5]: json.loads(b) for n, b in files.items() if n.endswith(".json") and n != "index.json"}
+        assert json.loads(files["index.json"]) == sorted(about)
+        wooded = sum(a["trees"] is not None for a in about.values())
+        assert result.startswith(f"RESULT in the files: ground {len(about)} of 3, trees {wooded} of 3")
+        return code, result.partition("trees ")[2], files, text
+
+    return start
+
+
+ALL = ("small", "middle", "large")
+
+
+def test_all_places_come_out_of_the_log(spots, job):
+    code, said, files, _ = job()
+    assert (code, said) == (0, "3 of 3")
+    assert {n: b for n, b in files.items() if n != "index.json"} == {
+        p.name: p.read_bytes() for p in (spots.WORK / "land").iterdir()
+    }
+
+
+def test_trees_that_are_not_in_the_files_do_not_count(job):
+    """The tree tool ends well each time, and the command does not take what it made."""
+    code, said, files, _ = job(broken=ALL)
+    assert (code, said) == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+    assert {f"{name}.bin" for name in ALL} <= set(files)
+    # One broken file takes the trees of its own place only.
+    code, said, files, _ = job(broken=("middle",))
+    assert (code, said) == (1, "2 of 3; middle: no trees")
+    assert (len(files["small.bin"]), len(files["middle.bin"])) == (1200, 900)
+
+
+def test_the_ground_comes_out_also_with_no_libraries(job):
+    assert job(libraries=False)[:2] == (1, "0 of 3; small: no trees; middle: no trees; large: no trees")
+
+
+def test_a_place_with_no_ground(job):
+    code, said, files, _ = job(no_ground=("small",))
+    assert (code, said) == (1, "2 of 3; small: no ground")
+    assert "small.bin" not in files
+
+
+@pytest.mark.parametrize(
+    ("middle", "said"),
+    [
+        ((400_000, 250_000), "2 of 3; middle: no trees, the log is full"),
+        ((690_000, 10_000), "2 of 3; middle: left out, the log is full"),
+    ],
+)
+def test_the_whole_log_stays_under_1_mb(job, middle, said):
+    """The trees go first and then the place, and the places behind it still come."""
+    code, found, files, text = job(sizes={"small": (60_000, 10_000), "middle": middle})
+    assert (code, found) == (1, said)
+    assert "large.bin" in files and ("middle.bin" in files) == ("no trees" in said)
+    lines = text.splitlines()
+    # The cluster writes the time and the stream before each line.
+    assert len(text) + len(lines) * len("2027-01-02T00:00:00.000000000Z stdout F ") < 980_000
     assert max(map(len, lines)) < 3100
+
+
+def test_the_log_is_used_and_not_cut_too_early(job):
+    assert job(sizes={"middle": (400_000, 250_000)})[1] == "3 of 3"
+
+
+PIP = {
+    "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.\n  a from https://x.invalid/a": "wrong hash",
+    "  ERROR: HTTP error 404 while getting https://x.invalid/a.whl?sig=abc": "not found",
+    "ERROR: HTTP error 503 while getting https://x.invalid/a.whl?sig=abc": "the host says 503",
+    "error: connection-failed\n\n× Failed to connect to x.invalid while fetching https://x.invalid/a\n\nhint: Are you": "no connection",
+    "ERROR: a-1.0-cp39-cp39-win32.whl is not a supported wheel on this platform.": "not for this Python",
+    "ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device": "the disk is full",
+    "ERROR: Exception:\nTimeoutError: https://x.invalid/a?sig=abc timed out": "no answer in time",
+    "ERROR: what nobody knows at https://x.invalid/a?sig=abc": "an other fault of pip",
+}
+
+
+@pytest.mark.parametrize(("said", "kind"), PIP.items())
+def test_a_failed_library_says_why(spots, said, kind):
+    out = "Collecting first==1.0 (from -r x)\nCollecting numpy==2.6.0 (from -r https://x.invalid/?sig=abc)\n"
+    command = ["-m", "pip", "install"]
+    assert spots.why(1, command, out, said) == f"{kind}, at numpy"
+    assert spots.why(1, command, "", said) == kind
+    assert spots.why("time", command, out, said) == "more than 600 s"
+
+
+@pytest.mark.skipif(find_spec("pip") is None, reason="this Python has no pip")
+def test_a_wrong_hash_and_a_host_that_is_not_there(spots, monkeypatch, capsys, tmp_path):
+    """The real pip of this machine, with no network."""
+    wheel = tmp_path / "made_up-1.0-py3-none-any.whl"
+    wheel.write_text("x")
+    monkeypatch.setattr(spots, "SCRIPTS", tmp_path)
+    monkeypatch.setenv("PIP_RETRIES", "0")
+    for address, kind in ((wheel.as_uri(), "wrong hash"), ("http://127.0.0.1:9/made_up-1.0-py3-none-any.whl", "no connection")):
+        (tmp_path / "libraries.txt").write_text(f"{address} --hash=sha256:{64 * '0'}\n")
+        assert spots.libraries() is False
+        assert re.search(rf"^  why: {kind}(, at made[-_]up)?$", capsys.readouterr().out, re.MULTILINE)
 
 
 def test_a_fault_of_a_step_shows_its_kind_and_no_address(spots, capsys):
