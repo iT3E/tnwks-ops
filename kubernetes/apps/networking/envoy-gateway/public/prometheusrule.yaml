@@ -1,0 +1,65 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: edge-public
+  namespace: networking
+spec:
+  groups:
+    - name: edge-public
+      rules:
+        # The absent part: a probe that does not run proves nothing.
+        - alert: EdgeRefusalFailed
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgerefusalfailed"
+            summary: The test route of the public Gateway does not answer 403
+            description: >-
+              A route with no policy of its own must get a 403 from the policy
+              of the Gateway. Move no host until the test route answers 403
+              again.
+          expr: |
+            probe_success{job="edge-refusal-public"} == 0
+            or
+            absent(probe_success{job="edge-refusal-public"})
+          for: 5m
+          labels:
+            severity: critical
+
+        - alert: EdgeProxyPodsLow
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgeproxypodslow"
+            summary: The public Gateway has fewer than 2 ready proxy pods
+            description: >-
+              The Deployment edge-public in the namespace networking has two
+              pods. With none, no public host of the Gateway answers.
+          expr: |
+            kube_deployment_status_replicas_ready{namespace="networking", deployment="edge-public"} < 2
+            or
+            absent(kube_deployment_status_replicas_ready{namespace="networking", deployment="edge-public"})
+          for: 15m
+          labels:
+            severity: warning
+
+        # More than 5 percent, and at least 20 answers, so that one failed
+        # request on a quiet day raises nothing.
+        - alert: EdgeServerErrorsHigh
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgeservererrorshigh"
+            summary: '{{ $value | humanizePercentage }} of the answers of the public Gateway are 5xx'
+            description: >-
+              The access log of the pods edge-public names the host and the
+              reason (response_flags).
+          expr: |
+            (
+              sum(increase(envoy_http_downstream_rq_xx{job="networking/edge-public", envoy_http_conn_manager_prefix=~"https-.*", envoy_response_code_class="5"}[15m]))
+              /
+              sum(increase(envoy_http_downstream_rq_xx{job="networking/edge-public", envoy_http_conn_manager_prefix=~"https-.*"}[15m]))
+            ) > 0.05
+            and
+            sum(increase(envoy_http_downstream_rq_xx{job="networking/edge-public", envoy_http_conn_manager_prefix=~"https-.*", envoy_response_code_class="5"}[15m])) >= 20
+          for: 5m
+          labels:
+            severity: warning

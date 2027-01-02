@@ -20,6 +20,16 @@ on:
 
 permissions: {}
 
+env:
+  # For the job "Privacy terms". Renovate moves the versions; each checksum is
+  # from the release's checksums file and must move with it, or the job fails.
+  # renovate: datasource=github-releases depName=getsops/sops
+  SOPS_VERSION: "v3.13.3"
+  SOPS_SHA256: "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b"
+  # renovate: datasource=github-releases depName=cli/cli
+  GH_CLI_VERSION: "v2.108.0"
+  GH_CLI_SHA256: "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+
 jobs:
   changes:
     name: Changes
@@ -76,3 +86,49 @@ jobs:
     secrets:
       AWS_MANAGEMENT_ACCOUNT_ID: ${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}
       AWS_PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+
+  # After the GitHub root's apply, which makes a new repository: gives each
+  # repository of privacy-terms-repos.txt that has no PRIVACY_TERMS secret a
+  # copy of this repository's (docs/operations/github.md, "What stays by
+  # hand"). It never changes a secret that is there. SOPS_AGE_KEY is in the
+  # runner pod's env.
+  privacy-terms:
+    name: Privacy terms
+    needs: [changes, terraform]
+    if: >-
+      vars.TERRAFORM_GITHUB_ENABLED == 'true' &&
+      contains(fromJSON(needs.changes.outputs.terraform || '[]').*.name, 'github')
+    runs-on: tnwks-ops-runner
+    timeout-minutes: 10
+    environment:
+      name: prod
+    concurrency:
+      group: privacy-terms
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get sops and gh
+        run: |
+          install -d "$RUNNER_TEMP/seed"
+          curl -fsSL -o "$RUNNER_TEMP/seed/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          curl -fsSL -o "$RUNNER_TEMP/seed/gh.tar.gz" "https://github.com/cli/cli/releases/download/${GH_CLI_VERSION}/gh_${GH_CLI_VERSION#v}_linux_amd64.tar.gz"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/seed/sops" | sha256sum -c --quiet -
+          echo "${GH_CLI_SHA256}  $RUNNER_TEMP/seed/gh.tar.gz" | sha256sum -c --quiet -
+          tar -xzf "$RUNNER_TEMP/seed/gh.tar.gz" -C "$RUNNER_TEMP/seed" --strip-components=2 "gh_${GH_CLI_VERSION#v}_linux_amd64/bin/gh"
+          chmod +x "$RUNNER_TEMP/seed/sops"
+
+      - name: Copy the list to new repositories
+        working-directory: infrastructure/terraform/environments/prod/github
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: |
+          GH_TOKEN="$("$RUNNER_TEMP/seed/sops" -d --extract '["github_token"]' secrets.sops.yaml)"
+          echo "::add-mask::$GH_TOKEN"
+          export GH_TOKEN
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/privacy-terms-seed.py" --gh "$RUNNER_TEMP/seed/gh" --repos privacy-terms-repos.txt

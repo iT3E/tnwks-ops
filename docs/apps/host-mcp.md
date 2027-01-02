@@ -299,7 +299,7 @@ this order:
   (`classlist.py write`): the new child `agents-main-host-mcp`.
 - `readList` in the config of the agent: the nine lines of the design.
 - Each gateway probe tries the host server straight, as the read servers
-  ([mcp-gateway.md](mcp-gateway.md#the-probe), item 7).
+  ([mcp-gateway.md](mcp-gateway.md#the-probe), item 5).
 - **The store step** of the lead, a commit on top of the branch:
   `host-mcp-store.py gateway-key` adds `MCP_HOST_KEY` to `agent-secret`
   (`kubernetes/apps/ai/agents/main/agent/app/secret.sops.yaml`, in the
@@ -406,7 +406,7 @@ card, and a read of the list still runs.
 ## What is left
 
 - **No probe of the route yet.** The daily gateway probe tries the server
-  straight (item 7 of [the probe](mcp-gateway.md#the-probe)), and does not
+  straight (item 5 of [the probe](mcp-gateway.md#the-probe)), and does not
   call the route; a key of the probe for `tools/list` only, as on the
   browser route, is a later step.
 - **One maintainer upstream**, so its upkeep is a risk to watch.

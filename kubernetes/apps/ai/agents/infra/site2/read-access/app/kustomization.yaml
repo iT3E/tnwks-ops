@@ -4,12 +4,14 @@
 # the patch right of the Flux copy in the same namespaces
 # (flux-operate.yaml), and the view and the Cilium read of ai, with no patch
 # right (ai-read.yaml), and the same read of the lab, agents-lab (lab-read.yaml)
-# and of security (security-read.yaml).
+# and of security (security-read.yaml). The read of the Gateway API objects
+# for the cluster copy, in the namespaces of its view (gateway-api.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./rbac.yaml
   - ./cilium-policies.yaml
+  - ./gateway-api.yaml
   - ./flux-operate.yaml
   - ./ai-read.yaml
   - ./lab-read.yaml

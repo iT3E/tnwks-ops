@@ -98,8 +98,9 @@ def test_each_profile_attaches_to_browserless_only():
     assert b["attachOnly"] is True
     # The product checks a remote CDP host with the page policy, and the
     # Service resolves to a private address: only that one host is allowed.
-    # No private network for a page.
-    assert b["ssrfPolicy"] == {"allowedHostnames": [SERVICE]}
+    # No private network for a page, but one exact site
+    # (test_infra_fetch_proxy.py).
+    assert b["ssrfPolicy"] == {"allowedHostnames": [SERVICE, "ski.internal.tnwks.us"]}
     assert b["defaultProfile"] in b["profiles"]
     for name, p in b["profiles"].items():
         assert set(p) == {"cdpUrl", "attachOnly"}, name

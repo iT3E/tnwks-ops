@@ -25,6 +25,7 @@ resources:
   - ./secret-key-agents-main.sops.yaml
   - ./secret-key-agents-pilot.sops.yaml
   - ./secret-key-agents-workflows.sops.yaml
+  - ./secret-key-ski-planner.sops.yaml
   - ./secret-key-transcriber.sops.yaml
   # The key of the metrics scrape (Secret litellm-metrics-scrape, key token):
   # the ensure-keys sidecar reads it as the key `metrics-scrape`.

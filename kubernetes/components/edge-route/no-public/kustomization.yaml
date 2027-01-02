@@ -1,0 +1,16 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Takes the public routes out of an app, with their policies: each object with
+# the label of the part `public`. For a site with no public Gateway, which
+# runs the app from the same folder (kubernetes/clusters/wsl-02/apps).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      labelSelector: edge.home.arpa/gateway=public
+    patch: |-
+      $patch: delete
+      apiVersion: not-used
+      kind: not-used
+      metadata:
+        name: not-used

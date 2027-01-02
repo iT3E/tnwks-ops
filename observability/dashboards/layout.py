@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from grafana_foundation_sdk.builders import dashboardv2 as dashboard
-from grafana_foundation_sdk.builders import prometheus, text
+from grafana_foundation_sdk.builders import loki, prometheus, text
 from grafana_foundation_sdk.cog import builder as cogbuilder
 from grafana_foundation_sdk.cog.encoder import JSONEncoder
 from grafana_foundation_sdk.models import dashboardv2 as model
@@ -139,9 +139,16 @@ def resource(board: Board) -> dict:
         for panel in panels:
             count += 1
             key = f"panel-{count}"
-            query = (prometheus.Query().expr(panel.expr).legend_format(legend(panel))
-                     .datasource(dashboard.Dashboardv2DataQueryKindDatasource().name(datasource)))
-            if panel.kind in ("stat", "table"):
+            if panel.logs:
+                assert not panel.per_site and not panel.order, (panel.title, "a log panel has no site")
+                query = (loki.Query().expr(panel.expr).legend_format(legend(panel))
+                         .datasource(dashboard.Dashboardv2DataQueryKindDatasource().name("loki")))
+            else:
+                query = (prometheus.Query().expr(panel.expr).legend_format(legend(panel))
+                         .datasource(dashboard.Dashboardv2DataQueryKindDatasource().name(datasource)))
+            if panel.logs:
+                query.query_type("instant" if panel.kind in ("stat", "table") else "range")
+            elif panel.kind in ("stat", "table"):
                 query.instant()
             else:
                 query.range()
@@ -160,7 +167,13 @@ def resource(board: Board) -> dict:
                 data.transformation(dashboard.Transformation().group("sortBy").options({
                     "sort": [{"field": LABELS[panel.per_site]}]}))
             elif panel.kind == "table":
-                query.format(prom_model.PromQueryFormat.TABLE)
+                if panel.logs:
+                    # Loki answers one frame for each series, its labels on the value:
+                    # the labels become columns, then the frames become one table.
+                    data.transformation(dashboard.Transformation().group("labelsToFields").options({"mode": "columns"}))
+                    data.transformation(dashboard.Transformation().group("merge").options({}))
+                else:
+                    query.format(prom_model.PromQueryFormat.TABLE)
                 header = value_header(panel)
                 hidden = dict.fromkeys(SCRAPE_COLUMNS, True) | ({} if header else {"Value": True})
                 data.transformation(dashboard.Transformation().group("organize").options({

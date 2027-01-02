@@ -1,6 +1,6 @@
 ---
-# The test version of the ski planner: the collector writes results.json, and
-# the web service shows it. No database and no Secret.
+# The page of the ski planner. It shows the results that the collector
+# (collector.yaml) stores in the database.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,9 +10,12 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
-  # Never two collectors at a time: the forecast service has a daily limit.
   strategy:
-    type: Recreate
+    # The old pod stays until the new one has results to show.
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: ski-planner
@@ -32,48 +35,37 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: collector
-          image: &image ghcr.io/it3e/tnwks-ski-planner:0.9.0@sha256:bdf591115538a2827b98836e224b14f6eae8c4f656b3df9ff5f50b0224acd13c
-          args: ["poc"]
-          env:
-            - name: RESULTS_DIR
-              value: /results
-            # A forecast model has a new run every 6 hours.
-            - name: INTERVAL_MINUTES
-              value: "360"
-            - name: ROUTER_URL
-              value: http://router.ski-planner.svc.cluster.local:8002/route
-            - name: DEPART_AT
-              value: "06:00"
-          resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: "1"
-              memory: 256Mi
-          securityContext: &containerSecurity
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          volumeMounts:
-            - name: results
-              mountPath: /results
-            - name: tmp
-              mountPath: /tmp
-              subPath: collector
         - name: web
-          image: *image
+          image: ghcr.io/it3e/tnwks-ski-planner:0.34.0@sha256:d666c98e0561c10a16dd9e5f6c5b3bec6ea870d3577f7b1a0f291f5cac89eab0
           args: ["serve"]
           env:
+            # The results come from the database, but the app stops at its start
+            # when this folder does not exist.
             - name: RESULTS_DIR
-              value: /results
+              value: /tmp
             - name: PORT
               value: "8080"
+            # libpq reads the login from these two, so the address holds no password.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ski-planner
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ski-planner
+                  key: password
+            - name: DATABASE_URI
+              value: postgresql://ski-planner-pg-rw.databases.svc.cluster.local:5432/ski_planner?sslmode=require
           ports:
             - name: http
               containerPort: 8080
+          lifecycle:
+            # The ingress takes this pod out of its list before it stops.
+            preStop:
+              sleep:
+                seconds: 5
           startupProbe:
             httpGet:
               path: /healthz
@@ -82,7 +74,7 @@ spec:
             failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -99,19 +91,15 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
-          securityContext: *containerSecurity
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
-            - name: results
-              mountPath: /results
-              readOnly: true
             - name: tmp
               mountPath: /tmp
-              subPath: web
       volumes:
-        # Empty after a new pod: the collector reads again at its start.
-        - name: results
-          emptyDir:
-            sizeLimit: 64Mi
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

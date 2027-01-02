@@ -58,10 +58,13 @@ def test_the_limits_of_site_1_are_the_ones_of_the_inventory():
         assert gib(size) == limit, node
 
 
-def test_the_limit_of_worker_1_of_site_2_is_the_one_of_the_inventory():
+def test_the_limits_of_the_workers_of_site_2_are_the_ones_of_the_inventory():
     cluster = talos_clusters()[CLUSTERS["homelab-wsl-02"]]
-    node = rules.CAPACITY_NODE.removeprefix("homelab-wsl-02-")
-    assert gib(cluster["memory_nodes"][node]) == rules.CAPACITY_NODE_LIMIT_GIB
+    names = {name.removeprefix("homelab-wsl-02-"): limit for name, (limit, _) in rules.CAPACITY_NODES.items()}
+    assert set(names) == {"worker-1", "worker-2"}
+    assert set(cluster["memory_nodes"]) <= set(names)
+    for node, limit in names.items():
+        assert gib(cluster["memory_nodes"].get(node, cluster["memory_workers"])) == limit, node
 
 
 def test_each_alert_reads_its_site_and_states_its_limit():
@@ -78,8 +81,13 @@ def test_each_alert_reads_its_site_and_states_its_limit():
         assert rule["expr"].endswith(f"> {share} * {limit} * 1024^3"), name
         assert rule["for"] == wait, name
         assert f"{limit} GiB" in rule["annotations"]["description"], name
-    site2 = alerts["NodeContainerMemoryNearLimit", "warning"]["expr"]
-    assert site2.endswith(f"> 0.9 * {rules.CAPACITY_NODE_LIMIT_GIB} * 1024^3")
+    site2 = alerts["NodeContainerMemoryNearLimit", "warning"]
+    parts = site2["expr"].split(" or ")
+    assert len(parts) == len(rules.CAPACITY_NODES)
+    for part, (node, (limit, share)) in zip(parts, rules.CAPACITY_NODES.items()):
+        assert f'node="{node}"' in part, node
+        assert part.endswith(f"> {share} * {limit} * 1024^3"), node
+        assert f"{limit} GiB on {node}" in site2["annotations"]["description"], node
 
 
 def resource_scrape(site):

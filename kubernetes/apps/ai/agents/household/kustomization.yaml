@@ -18,13 +18,6 @@ resources:
   # listed: a template, listed for one run with the name of a snapshot of
   # the state. It passed on the first snapshot (2026-11-30) and on the
   # snapshot of step 7 of the move of the finance agent (2026-12-01).
-  # The share of the vault of the coordinator: its two volumes on the export
-  # of the vault of main, and their two claims (vault-share/ks.yaml). The
-  # vault server of the route coordinator-vault is still the one of main.
-  - ./vault-share/ks.yaml
-  # The seed of that share (vault-seed/) ran once on 2026-12-06 with
-  # result=ok (434 files, 177 notes). It is not listed: its files stay in
-  # git, the form of the seeds of finance and infra.
   # The sandbox gateway (OpenShell) of the three household agents, with the
   # one sandbox policy of agent/config.
   - ./sandbox-gateway/ks.yaml
@@ -54,11 +47,9 @@ resources:
   # before its port (phase 6); the way back is to remove this line.
   - ./db/ks.yaml
   # The restore test of the shares of the coordinator, finance and health
-  # (workspace-backup/restore-test/ks.yaml, effort 0017). LISTED for one run,
-  # on the first nightly snapshots after the switch: out again after the
-  # result is read. It passed for the notes of the coordinator and of finance
-  # on 2026-12-28, before the switch.
-  - ./workspace-backup/restore-test/ks.yaml
+  # (workspace-backup/restore-test/ks.yaml, effort 0017) is not listed: a
+  # template, listed for one run with the names of the snapshots. All three
+  # passed on 2026-12-31, on the first nightly snapshots after the switch.
   # The shares of the three agents (workspace-share/ks.yaml, effort 0017),
   # their nightly snapshots (workspace-backup/ks.yaml), and the one-shot read
   # only check before the switch (share-check/ks.yaml). No sandbox and no

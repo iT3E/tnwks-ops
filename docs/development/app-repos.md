@@ -32,7 +32,8 @@ any time of day (the rule of our own images in
 `.github/renovate/autoMerge.json5`,
 [docs/operations/renovate.md](../operations/renovate.md)). The image of the
 host server of main is the one that a person reviews, as the other MCP
-servers are.
+servers are. The live site of the ski planner waits for a merge by hand, after
+its dev site ([ski-dev.md](../apps/ski-dev.md)).
 
 | Repo | Language | Image | Pinned here as |
 | --- | --- | --- | --- |
@@ -43,7 +44,7 @@ servers are.
 | `iT3E/tnwks-transcriber` | Python | `ghcr.io/it3e/tnwks-transcriber` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-transcriber-web` | Node (Angular) | `ghcr.io/it3e/tnwks-transcriber-web` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-model-bridge` | Node | `ghcr.io/it3e/tnwks-model-bridge` | `:<version>@sha256` (`kubernetes/apps/ai/model-bridge`) |
-| `iT3E/tnwks-vault-mcp` | Node | `ghcr.io/it3e/tnwks-vault-mcp` | `:<version>@sha256` (`kubernetes/apps/ai/agents/finance/vault-server`) |
+| `iT3E/tnwks-vault-mcp` | Node | `ghcr.io/it3e/tnwks-vault-mcp` | Not deployed since the vault servers were retired (effort 0017, WS10) |
 
 The image tags these pins rely on are part of the standard's contract
 (github-workflows' `image.yaml`): `:main` and `:sha-<short>` from `main`
@@ -60,8 +61,9 @@ What stays here:
   Actions secret. `task privacy:edit` here copies a changed list to every
   repository of the account that has that secret, found through the API
   (`bin/privacy-terms`); `task privacy:sync` here retries a failed copy. A
-  new repo gets the secret once, by hand, with its own `task privacy:sync`
-  from a tnwks-ops checkout; from then on edits here reach it. Every repo
+  new public repo gets the secret from the Deploy job "Privacy terms" once its
+  name is in `privacy-terms-repos.txt` of the GitHub Terraform root; from then
+  on edits here reach it. Every repo
   must read the secret the same way (one term per line, `#` comments, as
   `bin/privacy-check` does), since they all get the same value.
 - The shared Renovate presets `commitMessage.json5`, `labels.json5` and

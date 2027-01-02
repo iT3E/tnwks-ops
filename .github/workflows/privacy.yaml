@@ -29,10 +29,12 @@ on:
 permissions: {}
 
 concurrency:
-  # A new push to a PR cancels the run it supersedes. Pushes to main key on
-  # the commit, so every one of them is checked.
+  # A running check always ends. A PR that is opened or pushed and then edited
+  # starts two runs on one commit, and a cancelled one stays on that commit as
+  # a check that did not pass, which stops an automatic merge. Pushes to main
+  # key on the commit, so every one of them is checked.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   privacy:

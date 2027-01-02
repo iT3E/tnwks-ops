@@ -2,8 +2,11 @@
 # cloudflare_zone_settings_override). Values are what the zones already have;
 # the root module imports the existing settings (see ../../environments/prod/
 # cloudflare/zone-settings-import.tf), so nothing on Cloudflare changes.
+#
+# zone_settings of the module call adds settings for one zone, or replaces a
+# value of this list.
 locals {
-  zone_settings = {
+  zone_settings = merge({
     # /ssl-tls
     ssl = "full"
     # /ssl-tls/edge-certificates
@@ -48,7 +51,7 @@ locals {
         preload            = false
       }
     }
-  }
+  }, var.zone_settings)
 }
 
 resource "cloudflare_zone_setting" "this" {

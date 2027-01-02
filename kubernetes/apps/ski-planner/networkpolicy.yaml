@@ -39,9 +39,61 @@ spec:
             - port: "443"
               protocol: TCP
 ---
-# What the test version of the ski planner may reach: DNS, the router, and the
-# hosts that its collector reads (the hosts in the code of tnwks-ski-planner:
-# HOST in open_meteo.py and snotel.py). A new source adds its host here first.
+# What the collector of the ski planner may reach: DNS, the router, its database,
+# and the hosts that it reads (the hosts in the code of tnwks-ski-planner: HOST
+# in open_meteo.py and snotel.py). A new source adds its host here first.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-collector
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner-collector
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ski-planner
+            app.kubernetes.io/name: router
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8002"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: api.mtbachelor.com
+        - matchName: api.open-meteo.com
+        - matchName: wcc.sc.egov.usda.gov
+        - matchName: www.mtspokane.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            cnpg.io/cluster: ski-planner-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+# What the page of the ski planner may reach: DNS, the router and its database.
+# It reads no source, so it reaches no host outside.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -73,14 +125,14 @@ spec:
         - ports:
             - port: "8002"
               protocol: TCP
-    - toFQDNs:
-        - matchName: api.mtbachelor.com
-        - matchName: api.open-meteo.com
-        - matchName: wcc.sc.egov.usda.gov
-        - matchName: www.mtspokane.com
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            cnpg.io/cluster: ski-planner-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
-            - port: "443"
+            - port: "5432"
               protocol: TCP
 ---
 # What the terrain check may reach: DNS, the packages, the code of the model,
@@ -120,4 +172,50 @@ spec:
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+---
+# Who else may open the page: the fetch proxy of the infra agent, which runs at
+# site 1. The browser of the agent opens the page to check a release
+# (docs/apps/browserless.md, "The one site inside"). A Cilium policy, since only
+# that names the other cluster, and here, since the account of ./app may not
+# apply one.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-infra-browser
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# What the one run of the summary test may reach: the model gateway of site 1,
+# as LITELLM_URL of the cluster-settings has it, and nothing else. No DNS: the
+# address is an IP. The app itself has no such rule. Take this out together with
+# summary-test/.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-summary-test
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner-summary-test
+  egress:
+    - toCIDR:
+        - 10.10.91.142/32
+      toPorts:
+        - ports:
+            - port: "4000"
               protocol: TCP

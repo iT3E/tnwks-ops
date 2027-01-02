@@ -53,6 +53,11 @@ def by_name(path: Path) -> dict[str, dict]:
     return {d["metadata"]["name"]: d for d in docs(path)}
 
 
+def names(app: str) -> list[str]:
+    """The internal name of a kiosk host and its name under the apex."""
+    return [app + ".${INTERNAL_DOMAIN}", app + ".${SECRET_DOMAIN}"]
+
+
 def paths(ingress: dict) -> list[tuple[str, str, str, str]]:
     return [(rule["host"], p["path"], p["pathType"], p["backend"]["service"]["name"])
             for rule in ingress["spec"]["rules"] for p in rule["http"]["paths"]]
@@ -81,7 +86,7 @@ def test_grafana_embed_clears_the_sign_in_headers_and_authorization_with_no_snip
     assert read <= set(headers(embed))
     assert set(headers(embed)) == {"X-Auth-Request-User", "X-Auth-Request-Email",
                                    "X-Auth-Request-Groups", "Authorization"}
-    assert paths(embed) == [("grafana-embed.${INTERNAL_DOMAIN}", "/", "Prefix", "grafana")]
+    assert paths(embed) == [(host, "/", "Prefix", "grafana") for host in names("grafana-embed")]
     assert embed["spec"]["ingressClassName"] == "nginx-internal"
 
 
@@ -94,7 +99,7 @@ def test_grafana_embed_refuses_login_on_the_same_host():
     # Regex paths on the host: ^/login, case-insensitive, as the snippet's
     # `$uri ~* "^/login"`.
     assert annotations[A + "use-regex"] == embed["metadata"]["annotations"][A + "use-regex"] == "true"
-    assert paths(login) == [("grafana-embed.${INTERNAL_DOMAIN}", "/login", "ImplementationSpecific", "grafana")]
+    assert paths(login) == [(host, "/login", "ImplementationSpecific", "grafana") for host in names("grafana-embed")]
     assert login["spec"]["ingressClassName"] == "nginx-internal"
     assert login["spec"]["tls"] == embed["spec"]["tls"]
 
@@ -113,19 +118,19 @@ def test_firefly_api_clears_the_identity_headers_with_no_snippet():
 def test_mealie_embed_refuses_the_logins_and_sends_kiosk_login_to_its_pod():
     ingresses = by_name(MEALIE / "ingress-embed.yaml")
     assert set(ingresses) == {"mealie-embed", "mealie-embed-refused", "mealie-embed-kiosk-login"}
-    host = "mealie-embed.${INTERNAL_DOMAIN}"
+    hosts = names("mealie-embed")
     for ingress in ingresses.values():
         assert no_snippet(ingress)
         assert ingress["spec"]["ingressClassName"] == "nginx-internal"
         assert ingress["metadata"]["annotations"][A + "use-regex"] == "true"
-        assert ingress["spec"]["tls"] == [{"hosts": [host]}]
-    assert paths(ingresses["mealie-embed"]) == [(host, "/", "Prefix", "mealie")]
+        assert ingress["spec"]["tls"] == [{"hosts": hosts}]
+    assert paths(ingresses["mealie-embed"]) == [(host, "/", "Prefix", "mealie") for host in hosts]
     refused = ingresses["mealie-embed-refused"]
     assert refused["metadata"]["annotations"][A + "denylist-source-range"] == DENY_ALL
     assert paths(refused) == [(host, "/(login|api/auth/(token|oauth|reverse-proxy))",
-                               "ImplementationSpecific", "mealie")]
+                               "ImplementationSpecific", "mealie") for host in hosts]
     assert paths(ingresses["mealie-embed-kiosk-login"]) == [
-        (host, "/kiosk-login", "ImplementationSpecific", "mealie-kiosk-login")]
+        (host, "/kiosk-login", "ImplementationSpecific", "mealie-kiosk-login") for host in hosts]
     # The regexes are what the controller makes of the paths (~* "^<path>"):
     # the refused one takes the logins and not /kiosk-login or the app.
     refused_re = re.compile("^" + paths(refused)[0][1], re.IGNORECASE)

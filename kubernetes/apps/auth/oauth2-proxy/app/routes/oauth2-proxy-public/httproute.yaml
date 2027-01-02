@@ -1,0 +1,18 @@
+---
+# Only /oauth2 is public (../../ingress-public.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: oauth2-proxy-public
+spec:
+  hostnames:
+    - "oauth2.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /oauth2
+      filters: []
+      backendRefs:
+        - name: oauth2-proxy
+          port: 80

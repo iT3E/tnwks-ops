@@ -9,3 +9,5 @@ resources:
   - ./ingress.yaml
   # Redirects of old paths of other apps (one folder per app).
   - ../../things-api/sites-redirect
+  - ./routes/sites
+  - ./routes/sites-private

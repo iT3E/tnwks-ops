@@ -67,11 +67,11 @@ HISTOGRAM_SERIES = 20
 # The gate of the design: the new metric names of a step stay under it.
 GATE = 5000
 # The key names that the scrape keeps as they are. The key of each trust
-# domain, the transcriber's key, the key of the scrape, "None" (a call with no
+# domain, the keys of the ski planner and the transcriber, the key of the scrape, "None" (a call with no
 # valid key) and "other" (the cap). Each other name reads `undeclared`.
 DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-coordinator",
-            "agents-household-finance", "agents-health", "agents-infra", "agents-lab", "transcriber", "metrics-scrape", "None",
-            "other"}
+            "agents-household-finance", "agents-health", "agents-infra", "agents-lab", "ski-planner", "transcriber",
+            "metrics-scrape", "None", "other"}
 # The keys of the agents of the household and infra trust domains (effort
 # 0007), each with its own names. The finance agent of the household calls the
 # names of finance with a key of its own. The infra key also lists

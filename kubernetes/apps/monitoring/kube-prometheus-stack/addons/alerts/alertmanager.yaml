@@ -20,7 +20,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-observability?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-observability?var-cluster={{ $externalLabels.cluster }}"
             summary: "Alertmanager {{ $labels.pod }} restarted 5 or more times in 10 minutes."
             description: >-
               Alerts may not reach Telegram while it restarts. Check the pod's

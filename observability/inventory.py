@@ -79,8 +79,6 @@ AI_PARTS = [
        "workload": "agent"} for domain in ("household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
        "workload": "openshell"} for domain in ("workflows", "infra", "household")],
-    *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "vault-server"} for domain in ("main", "finance", "infra")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
     # The fetch proxy of the household trust domain (effort 0007), a copy of
@@ -251,20 +249,14 @@ AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
     {"trust_domain": "workflows", "check": "app-drift"},
 ]
-# The snapshot policies of the state volumes and the vault shares. Their
+# The snapshot policies of the state volumes and the shares. Their
 # recovery point objective is the one of every app (OBJECTIVES).
 AI_BACKUPS = [
-    # The share /vault-main of the coordinator of the household: its policy
-    # stays in agents-main (main/vault-backup).
-    {"trust_domain": "main", "namespace": "agents-main", "policy": "vault"},
-    # The share /vault-finance of the finance agent of the household: its
-    # policy stays in agents-finance (finance/vault-backup).
-    {"trust_domain": "finance", "namespace": "agents-finance", "policy": "vault"},
     # workspace: the share of the infra agent, its workspace (effort 0017).
+    # vault: its old vault, until the owner deletes the export.
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
       for policy in ("agent-state", "vault", "workspace")],
-    # The state of the household agent (effort 0007). Its vault policy comes
-    # with the vault server of the coordinator.
+    # The state of the household agent (effort 0007).
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
     # The shares of the three household agents, their workspaces (effort 0017).
     *[{"trust_domain": "household", "namespace": "agents-household", "policy": f"workspace-{agent}"}
@@ -272,7 +264,7 @@ AI_BACKUPS = [
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.
-AI_RESTORE_CHECKS = ("restore-check", "vault-restore-check", "workspace-restore-check")
+AI_RESTORE_CHECKS = ("restore-check", "workspace-restore-check")
 
 
 def ai_inventory(sites):
@@ -316,25 +308,33 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"], "prowlarr": ["homelab-wsl-02"],
+                    "radarr": ["homelab-wsl-02"], "sonarr": ["homelab-wsl-02"]}
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
 # down is a normal state for it. The router record stays. The test version of
-# the ski planner (docs/apps/ski-planner.md) too, until its first release.
-UNPROBED = {"lab-agents", "ski"}
+# the ski planner (docs/apps/ski-planner.md) too, until its first release, and
+# its dev site (docs/apps/ski-dev.md), which can show broken work.
+UNPROBED = {"lab-agents", "ski", "ski-dev"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,
 # docs/wsl/multi-site.md "Names under the apex"). An app joins in a pull request
 # after the apply of its router record, so a probe never asks for a name that
 # the router does not hold yet. Its internal record stays for clients. An entry
-# with no Ingress (the services that are not HTTP) never joins.
-APEX_PROBES: set[str] = set()
+# with no Ingress (the services that are not HTTP) never joins. An app on a VIP
+# of its own (wsl_app_ingress_vips) has no probe before it joins.
+APEX_PROBES: set[str] = {"agents", "agents-sandbox", "alertmanager", "blackbox-exporter", "changedetection",
+                         "firefly", "frigate", "grafana", "grafana-embed", "hajimari", "hass", "immich",
+                         "immichframe", "jellyfin", "kitchen-screensaver", "mealie-embed", "oauth2",
+                         "obsidian-couchdb", "prometheus", "prowlarr", "pyrra", "qbittorrent", "radarr", "sonarr",
+                         "transcriber", "unifi", "wazuh", "zwave"}
 
 
 def shared_vips():
     """The shared ingress VIPs, each with the site the router prefers, and every
-    name on them, from the router's site records (dns-sites.tf)."""
+    name on them, from the router's site records (dns-sites.tf). The names of
+    APEX_PROBES on a VIP of their own come with them."""
     text = SITE_RECORDS.read_text()
     vips = {}
     for local, cluster in (("vip_wsl", "homelab-wsl"), ("vip_wsl_02", "homelab-wsl-02")):
@@ -344,6 +344,10 @@ def shared_vips():
              for host, local in re.findall(
                  r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)
              if host.split(".")[0] not in UNPROBED]
+    # The apps of the loop over app names have no probe before they join APEX_PROBES.
+    names += [{"name": app, "host": f"{app}.internal", "vip": vips[local]["address"]}
+              for app, local in re.findall(r"^\s*([a-z0-9-]+)\s*= local\.(vip_wsl(?:_02)?)$", text, re.MULTILINE)
+              if app in APEX_PROBES]
     apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:
@@ -351,6 +355,17 @@ def shared_vips():
         if name["name"] in APEX_PROBES:
             name["host"] = f"{name['name']}.{apex}"
     assert {n["vip"] for n in names} == {v["address"] for v in vips.values()}, "a shared VIP has no names"
+    # homelab-wsl alone announces the VIPs of single apps (app-vips.yaml of that site).
+    own = re.search(r"^  wsl_app_ingress_vips = \{\n(.*?)^  \}", text, re.MULTILINE | re.DOTALL)[1]
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl"]}
+              for app, address in re.findall(r'^\s*([a-z0-9-]+)\s*= "([0-9.]+)"', own, re.MULTILINE)
+              if app in APEX_PROBES]
+    # A name whose record holds the address of the Windows host of homelab-wsl is
+    # on no VIP. homelab-wsl-02 alone probes it, from the LAN like any client, as
+    # the job lan-bridge-probe does (docs/wsl/lan-exposure.md).
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl-02"]}
+              for app, address in re.findall(r'^ {4}([a-z0-9-]+)\s*= \{ address = "([0-9.]+)"', text, re.MULTILINE)
+              if app in APEX_PROBES]
     return list(vips.values()), sorted(names, key=lambda n: n["name"])
 
 
