@@ -48,12 +48,12 @@ def objects(*kinds):
     return [d for d in found if d["kind"].endswith(kinds)]
 
 
-def test_it_is_suspended():
+def test_it_is_on_for_one_minute_of_one_day():
     """The schedule has no year, so without this it would run again each year. A run that is
     started for one day is not tried again when it fails."""
     (job,) = objects("CronJob")
     spec = job["spec"]
-    assert spec["suspend"] is True
+    assert (spec["suspend"], spec["schedule"]) == (False, "25 13 2 1 *")
     assert "timeZone" not in spec
     assert (spec["concurrencyPolicy"], spec["startingDeadlineSeconds"]) == ("Forbid", 600)
     assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
