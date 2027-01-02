@@ -2,9 +2,8 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is on for one run, which repeats the third one: nobody read its log. After it, a pull request
-# suspends it again: the schedule has no year. The image of the app must be a release with
-# tnwks-ski-planner PR 55, as this one is.
+# It is suspended, after its runs on 2 January 2027. The schedule has no year, so it must stay
+# suspended. The image of the app must be a release with tnwks-ski-planner PR 55, as this one is.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).
@@ -15,8 +14,8 @@ metadata:
   labels:
     app.kubernetes.io/name: ski-elevation-try
 spec:
-  suspend: false
-  # One run: 2 January 2027, 06:40 UTC.
+  suspend: true
+  # Not a plan: the minute of the last run on 2 January 2027, in UTC.
   schedule: "40 6 2 1 *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
